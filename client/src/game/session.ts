@@ -2,18 +2,21 @@
 // and moving parts, HUD and shop UI.
 
 import { describe } from "../api.ts";
-import type {
-  Body,
-  CharacterDef,
-  ClientContent,
-  GameSnapshot,
-  PlayerSnapshot,
-  Rect,
-  StageBegin,
-  StageLayout,
+import {
+  itemUse,
+  type ActiveEffect,
+  type Body,
+  type CharacterDef,
+  type ClientContent,
+  type GameSnapshot,
+  type PlatformKind,
+  type PlayerSnapshot,
+  type Rect,
+  type StageBegin,
+  type StageLayout,
 } from "../content.ts";
 import type { Connection } from "../net.ts";
-import { hitbox, overlaps, statsFrom, step, type Stats, type StepInput } from "./physics.ts";
+import { hitbox, overlaps, scaffoldTop, statsFrom, step, type Stats, type StepInput, type World } from "./physics.ts";
 import type { DrawPlayer, StageRenderer } from "./renderer.ts";
 
 const INTERP_DELAY_TICKS = 6; // 100 ms behind the newest server state
@@ -31,6 +34,10 @@ interface TimedSnapshot {
 }
 
 interface PlatformSim {
+  kind: PlatformKind;
+  forward: boolean;
+  present: boolean;
+  shaking: boolean;
   x: number;
   y: number;
   ox: number;
@@ -79,6 +86,8 @@ export class GameSession {
   private toastTimer: number | undefined;
   private previousItem: string | null = null;
   private previousArmed = false;
+  private previousEffects: ActiveEffect[] = [];
+  private previousRescued = false;
   private running = false;
   private names = new Map<number, string>();
   private tagElements = new Map<number, HTMLSpanElement>();
@@ -156,6 +165,10 @@ export class GameSession {
     this.predicted = null;
     this.smoothX = this.smoothY = 0;
     this.platforms = begin.layout.platforms.map((p) => ({
+      kind: p.kind,
+      forward: true,
+      present: true,
+      shaking: false,
       x: p.x,
       y: p.y,
       ox: p.x,
@@ -164,7 +177,7 @@ export class GameSession {
       dy: p.dy,
       speed: p.speed,
       progress: 0,
-      active: false,
+      active: p.kind === "loop",
       delta: [0, 0],
     }));
     this.closeShop();
@@ -219,8 +232,10 @@ export class GameSession {
       sim.x = p.x;
       sim.y = p.y;
       sim.active = p.active;
-      const len = Math.hypot(sim.dx, sim.dy) || 1;
-      sim.progress = Math.hypot(p.x - sim.ox, p.y - sim.oy) / len;
+      sim.progress = p.progress;
+      sim.forward = p.forward;
+      sim.present = p.present;
+      sim.shaking = p.shaking;
     }
     this.history = this.history.filter((h) => h.seq > snapshot.ackSeq);
     for (const entry of this.history) {
@@ -242,23 +257,30 @@ export class GameSession {
 
   // ---------------------------------------------------------------- simulation
 
-  private world() {
+  private world(): World {
     const backs: Rect[] = [];
     for (const p of this.renderPlayers(false)) {
       if (p.id !== this.selfId && p.alive && p.bracing) {
         backs.push({ x: p.x - p.character.width / 2, y: p.y - p.character.height, w: p.character.width, h: 0 });
       }
     }
+    for (const p of this.latest?.players ?? []) {
+      if (p.id !== this.selfId && p.alive && p.scaffold) backs.push(p.scaffold);
+    }
+    const layout = this.layout!;
     return {
       solids: this.solids,
       platforms: this.platforms.map((p, i) => ({
         x: p.x,
-        y: p.y,
-        w: this.layout!.platforms[i].w,
-        h: this.layout!.platforms[i].h,
+        // Broken crumble platforms are moved out of reach, as on the server.
+        y: p.present ? p.y : 1e6,
+        w: layout.platforms[i].w,
+        h: layout.platforms[i].h,
       })),
       platformDeltas: this.platforms.map((p) => p.delta),
       backs,
+      springs: layout.springs,
+      conveyors: layout.conveyors,
       stageWidth: this.content.game.stageWidth,
     };
   }
@@ -268,7 +290,20 @@ export class GameSession {
     for (const p of this.platforms) {
       const len = Math.hypot(p.dx, p.dy) || 1e-6;
       const delta = (p.speed / len) * dt;
-      p.progress = p.active ? Math.min(p.progress + delta, 1) : Math.max(p.progress - delta, 0);
+      if (p.kind === "loop") {
+        const next = p.forward ? p.progress + delta : p.progress - delta;
+        if (next >= 1) {
+          p.forward = false;
+          p.progress = 1;
+        } else if (next <= 0) {
+          p.forward = true;
+          p.progress = 0;
+        } else {
+          p.progress = next;
+        }
+      } else if (p.kind === "signal") {
+        p.progress = p.active ? Math.min(p.progress + delta, 1) : Math.max(p.progress - delta, 0);
+      }
       const x = p.ox + p.dx * p.progress;
       const y = p.oy + p.dy * p.progress;
       p.delta = [x - p.x, y - p.y];
@@ -308,11 +343,22 @@ export class GameSession {
       me.item && me.itemArmed
         ? (this.content.items.find((i) => i.id === me.item)?.jumpMultiplier ?? 1)
         : 1;
+    let speedMultiplier = 1;
+    let fallSpeedCap = 0;
+    for (const effect of me.effects) {
+      const item = this.content.items.find((i) => i.id === effect.itemId);
+      if (item?.behaviorId === "speed_boost") speedMultiplier *= item.speedMultiplier;
+      if (item?.behaviorId === "slow_fall") {
+        fallSpeedCap = fallSpeedCap > 0 ? Math.min(fallSpeedCap, item.fallSpeedCap) : item.fallSpeedCap;
+      }
+    }
     const input: StepInput = {
       moveDir: move,
       jump: this.queuedJump,
       ability: this.queuedAbility,
       jumpMultiplier: multiplier,
+      speedMultiplier,
+      fallSpeedCap,
     };
     this.queuedJump = this.queuedAbility = false;
     this.stepPlatforms();
@@ -387,6 +433,9 @@ export class GameSession {
           alive: p.alive,
           bracing: body.braceTime > 0,
           dashing: body.dashTime > 0,
+          gliding: body.glideTime > 0,
+          rescued: p.rescued,
+          effects: p.effects.map((e) => e.itemId),
           grounded: body.grounded,
           vx: body.vx,
           vy: body.vy,
@@ -410,6 +459,9 @@ export class GameSession {
         alive: src.alive,
         bracing: src.bracing > 0,
         dashing: src.dashing,
+        gliding: src.gliding,
+        rescued: p.rescued,
+        effects: p.effects.map((e) => e.itemId),
         grounded: src.grounded,
         vx: src.vx,
         vy: src.vy,
@@ -427,13 +479,25 @@ export class GameSession {
       return;
     }
     const players = this.renderPlayers();
-    const platforms = new Map<string, { x: number; y: number }>();
+    const platforms = new Map<string, { x: number; y: number; present: boolean; shaking: boolean }>();
     this.layout.platforms.forEach((p, i) => {
       const sim = this.platforms[i];
-      platforms.set(p.id, sim ? { x: sim.x, y: sim.y } : { x: p.x, y: p.y });
+      platforms.set(
+        p.id,
+        sim
+          ? { x: sim.x, y: sim.y, present: sim.present, shaking: sim.shaking }
+          : { x: p.x, y: p.y, present: true, shaking: false },
+      );
     });
+    const scaffolds: Rect[] = [];
+    for (const p of latest.players) {
+      const stats = this.stats.get(p.characterId);
+      const own = p.id === this.selfId && this.predicted && stats ? scaffoldTop(this.predicted, stats) : p.scaffold;
+      if (p.alive && own) scaffolds.push(own);
+    }
     this.renderer.draw({
       platforms,
+      scaffolds,
       pressedSwitches: new Set(latest.pressedSwitches),
       collectedCoins: new Set(latest.collectedCoins),
       shopStock: new Map(latest.shops.map((s) => [s.id, s.stock])),
@@ -484,37 +548,43 @@ export class GameSession {
     const character = this.characters.get(me.characterId);
     const ability = this.content.abilities.find((a) => a.id === character?.abilityId);
     $("hud-character").textContent = `${character?.name ?? ""}`;
-    let abilityText = "";
-    if (ability?.behaviorId === "brace") {
-      abilityText =
-        me.bracing > 0
-          ? `● ${ability.name}：発動中 ${me.bracing.toFixed(1)}秒`
-          : me.abilityCooldown > 0
-            ? `○ ${ability.name}：再使用まで ${me.abilityCooldown.toFixed(1)}秒`
-            : `● ${ability.name}：使用可（Shift）`;
-    } else if (ability) {
-      abilityText = me.dashing
-        ? `● ${ability.name}：発動中`
-        : me.dashAvailable
-          ? `● ${ability.name}：使用可（空中で Shift）`
-          : `○ ${ability.name}：着地で回復`;
-    }
-    $("hud-ability").textContent = abilityText;
+    $("hud-ability").textContent = ability ? abilityStatus(ability.behaviorId, ability.name, me) : "";
     this.setIcon("hud-ability-icon", ability?.id ?? null, false);
     this.setIcon("hud-item-icon", me.item, !me.itemArmed);
+    const itemName = (id: string) => this.content.items.find((i) => i.id === id)?.name ?? id;
     const item = me.item ? this.content.items.find((i) => i.id === me.item) : null;
-    $("hud-item").textContent = item
-      ? `所持品：${item.name}${me.itemArmed ? "（待機中・次の地上ジャンプで使用）" : "（Qで待機）"}`
-      : "所持品：なし";
-    if (this.previousItem && !me.item && this.previousArmed && me.alive) {
-      this.toast("ジャンプブーストを使いました！");
-    } else if (me.itemArmed && !this.previousArmed) {
-      this.toast("ジャンプブーストを待機させました。");
+    let itemText = "所持品：なし";
+    if (item) {
+      const use = itemUse(item);
+      const hint =
+        use === "arm"
+          ? me.itemArmed
+            ? "（待機中・次の地上ジャンプで使用）"
+            : "（Qで待機）"
+          : use === "activate"
+            ? "（Qで使う）"
+            : "（持っているだけで効果）";
+      itemText = `所持品：${item.name}${hint}`;
+    }
+    const effects = me.effects.map((e) => `${itemName(e.itemId)} 残り${e.remaining.toFixed(1)}秒`);
+    if (effects.length) itemText += `／効果中：${effects.join("・")}`;
+    $("hud-item").textContent = itemText;
+    const started = me.effects.find((e) => !this.previousEffects.some((p) => p.itemId === e.itemId));
+    if (me.rescued && !this.previousRescued) {
+      this.toast("救助バルーンで足場に戻りました！");
+    } else if (started) {
+      this.toast(`${itemName(started.itemId)}を使いました！`);
+    } else if (this.previousItem && !me.item && this.previousArmed && me.alive) {
+      this.toast(`${itemName(this.previousItem)}を使いました！`);
+    } else if (me.itemArmed && !this.previousArmed && me.item) {
+      this.toast(`${itemName(me.item)}を待機させました。`);
     } else if (!me.itemArmed && this.previousArmed && me.item && !me.alive) {
       this.toast("落下したため待機を解除しました。");
     }
     this.previousItem = me.item;
     this.previousArmed = me.itemArmed;
+    this.previousEffects = me.effects;
+    this.previousRescued = me.rescued;
     const rtt = this.connection.rtt;
     $("hud-ping").textContent = rtt === null ? "" : `通信 ${Math.round(rtt)} ms`;
     if (this.shopOpen) this.renderShop();
@@ -687,5 +757,37 @@ export class GameSession {
       this.setMenu(false);
       this.onLeaveRequest();
     };
+  }
+}
+
+/** HUD line for the own ability, by behavior. */
+export function abilityStatus(behavior: string, name: string, me: PlayerSnapshot): string {
+  switch (behavior) {
+    case "brace":
+      return me.bracing > 0
+        ? `● ${name}：発動中 ${me.bracing.toFixed(1)}秒`
+        : me.abilityCooldown > 0
+          ? `○ ${name}：再使用まで ${me.abilityCooldown.toFixed(1)}秒`
+          : `● ${name}：使用可（Shift）`;
+    case "scaffold":
+      return me.scaffold
+        ? `● ${name}：設置中 ${me.body.scaffoldTime.toFixed(1)}秒`
+        : me.abilityCooldown > 0
+          ? `○ ${name}：再使用まで ${me.abilityCooldown.toFixed(1)}秒`
+          : `● ${name}：使用可（空中で Shift）`;
+    case "double_jump":
+      return me.dashAvailable ? `● ${name}：使用可（空中で Space か Shift）` : `○ ${name}：着地で回復`;
+    case "glide":
+      return me.gliding
+        ? `● ${name}：発動中`
+        : me.dashAvailable
+          ? `● ${name}：使用可（空中で Shift）`
+          : `○ ${name}：着地で回復`;
+    default:
+      return me.dashing
+        ? `● ${name}：発動中`
+        : me.dashAvailable
+          ? `● ${name}：使用可（空中で Shift）`
+          : `○ ${name}：着地で回復`;
   }
 }

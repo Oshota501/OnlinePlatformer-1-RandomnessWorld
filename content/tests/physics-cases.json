@@ -270,11 +270,14 @@
       "dashAvailable": false,
       "grounded": false,
       "vx": 0.0,
-      "vy": 12.0,
+      "vy": -3.0,
       "x": 4.0,
-      "y": 15.0
+      "y": 12.25
     },
     "inputs": [
+      {
+        "ticks": 2
+      },
       {
         "jump": true,
         "ticks": 1
@@ -307,11 +310,14 @@
       "dashAvailable": false,
       "grounded": false,
       "vx": 5.5,
-      "vy": 9.0,
+      "vy": -1.0,
       "x": 6.016666666666669,
-      "y": 14.450000000000001
+      "y": 12.283333333333333
     },
     "inputs": [
+      {
+        "ticks": 2
+      },
       {
         "jump": true,
         "moveDir": 1,
@@ -344,10 +350,13 @@
       "grounded": true,
       "vx": 0.0,
       "vy": 0.0,
-      "x": 11.06666666666666,
+      "x": 10.933333333333326,
       "y": 15.0
     },
     "inputs": [
+      {
+        "ticks": 2
+      },
       {
         "jump": true,
         "moveDir": 1,
@@ -384,6 +393,9 @@
     },
     "inputs": [
       {
+        "ticks": 2
+      },
+      {
         "jump": true,
         "ticks": 14
       },
@@ -417,6 +429,9 @@
       "y": 15.0
     },
     "inputs": [
+      {
+        "ticks": 2
+      },
       {
         "jump": true,
         "ticks": 14

@@ -46,11 +46,13 @@ impl fmt::Display for ContentError {
 
 impl std::error::Error for ContentError {}
 
-/// A typed registry keyed by stable definition IDs.
+/// A typed registry keyed by stable definition IDs. Iteration follows the
+/// order of the source file, so the lobby lists characters as written.
 #[derive(Debug, Clone)]
 pub struct Registry<T> {
     kind: &'static str,
     entries: BTreeMap<String, T>,
+    order: Vec<String>,
 }
 
 impl<T> Registry<T> {
@@ -58,6 +60,7 @@ impl<T> Registry<T> {
         Self {
             kind,
             entries: BTreeMap::new(),
+            order: Vec::new(),
         }
     }
 
@@ -69,6 +72,7 @@ impl<T> Registry<T> {
             return Err(format!("duplicate {} ID `{id}`", self.kind));
         }
         self.entries.insert(id.to_string(), value);
+        self.order.push(id.to_string());
         Ok(())
     }
 
@@ -82,11 +86,11 @@ impl<T> Registry<T> {
 
     #[allow(dead_code)]
     pub fn iter(&self) -> impl Iterator<Item = (&String, &T)> {
-        self.entries.iter()
+        self.order.iter().map(|id| (id, &self.entries[id]))
     }
 
     pub fn values(&self) -> impl Iterator<Item = &T> {
-        self.entries.values()
+        self.iter().map(|(_, v)| v)
     }
 
     #[allow(dead_code)]

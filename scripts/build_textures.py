@@ -17,6 +17,15 @@ TEAL_SHADE = "#87BBAC"
 YELLOW = "#F2D88D"
 GOLD = "#D69A48"
 RED = "#E9A7A9"
+PINK = "#F2C4DA"
+PINK_SHADE = "#D493B5"
+GREEN = "#CDEBC9"
+GREEN_SHADE = "#8FC59A"
+TAN = "#F1DDB0"
+TAN_SHADE = "#D2AE6A"
+STEEL = "#6E7A88"
+CRUMBLE = "#E9D3AA"
+CRUMBLE_SHADE = "#C8A774"
 ATLAS_SIZE = 1024
 EXTRUSION = 2
 SCALE = 2
@@ -239,9 +248,104 @@ def light(pose, dash=False):
     return art
 
 
+def coil(art, top, bottom, width):
+    """A zigzag spring between two points."""
+    (x1, y1), (x2, y2) = top, bottom
+    points = []
+    for i in range(7):
+        t = i / 6
+        side = 0 if i in (0, 6) else (width if i % 2 else -width)
+        points.append((x1 + (x2 - x1) * t + side, y1 + (y2 - y1) * t))
+    art.line(points, INK, 2.2)
+    art.line(points, PINK_SHADE, 1.0)
+
+
+def bouncer(pose, double=False):
+    art = Drawing(44, 60)
+    x, y = pose.lean, pose.bounce
+    for hip_x, (dx, dy), fill in ((16, pose.rear, PINK_SHADE), (28, pose.front, PINK)):
+        foot = (hip_x + dx, 56 - dy)
+        coil(art, (hip_x + x, 44 + y), foot, 2.5)
+        art.rect((foot[0] - 5, foot[1] - 2.5, foot[0] + 5, foot[1] + 2.5), fill, 2, INK, 1.2)
+    if double:
+        for cx in (10, 34):
+            art.oval((cx - 5, 53, cx + 5, 59), PAPER, INK, 0.8)
+    art.line([(22 + x, 15 + y), (19 + x, 6 + y)], INK, 1.2)
+    art.oval((15 + x, 2 + y, 22 + x, 9 + y), YELLOW, INK, 1)
+    art.oval((6 + x, 13 + y, 38 + x, 47 + y), PINK, INK, 1.6)
+    art.oval((10 + x, 30 + y, 26 + x, 45 + y), PINK_SHADE)
+    art.rect((18 + x, 20 + y, 37 + x, 31 + y), PAPER, 4, INK, 1.2)
+    art.oval((25 + x, 22 + y, 27.5 + x, 28 + y), INK)
+    art.oval((31 + x, 22 + y, 33.5 + x, 28 + y), INK)
+    art.line([(24 + x, 37 + y), (29 + x, 39 + y), (33 + x, 36 + y)], INK, 1.1)
+    arm_y = 34 + y + pose.swing / 2
+    art.oval((4 + x, arm_y, 11 + x, arm_y + 7), PINK_SHADE, INK, 1.1)
+    return art
+
+
+def glider(pose, glide=False):
+    art = Drawing(52, 56)
+    x, y = pose.lean, pose.bounce
+    rear_x, rear_y = pose.rear
+    front_x, front_y = pose.front
+    if glide:
+        art.polygon(
+            [(27 + x, 19 + y), (1, 22 + y), (4, 31 + y), (11, 29 + y), (16, 35 + y),
+             (22, 32 + y), (28 + x, 37 + y)], GREEN_SHADE, INK, 1.3,
+        )
+        art.line([(3, 26 + y), (24 + x, 24 + y)], PAPER, 0.8)
+        for wy in (40, 46):
+            art.line([(2, wy), (12, wy)], GREEN_SHADE, 1.2)
+    else:
+        art.polygon(
+            [(25 + x, 19 + y), (9 + x, 44 + y - pose.swing / 2), (15 + x, 46 + y),
+             (27 + x, 34 + y)], GREEN_SHADE, INK, 1.3,
+        )
+    boot(art, (24 + x, 42 + y), (24 + rear_x, 52 - rear_y), 7, GREEN_SHADE)
+    boot(art, (31 + x, 43 + y), (31 + front_x, 52 - front_y), 8, GREEN)
+    art.rect((18 + x, 25 + y, 37 + x, 46 + y), GREEN_SHADE, 6, INK, 1.5)
+    art.polygon([(22 + x, 13 + y), (16 + x, 3 + y), (29 + x, 9 + y)], GREEN, INK, 1.4)
+    art.rect((16 + x, 10 + y, 41 + x, 34 + y), GREEN, 8, INK, 1.5)
+    art.rect((23 + x, 16 + y, 42 + x, 28 + y), PAPER, 4, INK, 1.3)
+    art.line([(16 + x, 15 + y), (42 + x, 15 + y)], INK, 1.2)
+    art.oval((29 + x, 19 + y, 31.5 + x, 24 + y), INK)
+    art.oval((36 + x, 19 + y, 38.5 + x, 24 + y), INK)
+    art.line([(20 + x, 36 + y), (36 + x, 36 + y)], YELLOW, 2)
+    return art
+
+
+def builder(pose):
+    art = Drawing(52, 64)
+    x, y = pose.lean, pose.bounce
+    rear_x, rear_y = pose.rear
+    front_x, front_y = pose.front
+    boot(art, (21 + x, 50 + y), (21 + rear_x, 60 - rear_y), 10, TAN_SHADE)
+    boot(art, (32 + x, 51 + y), (32 + front_x, 60 - front_y), 11, TAN)
+    art.rect((12 + x, 24 + y, 42 + x, 54 + y), TAN_SHADE, 7, INK, 1.6)
+    art.rect((16 + x, 35 + y, 38 + x, 53 + y), BLUE, 4, INK, 1.2)
+    art.line([(16 + x, 45 + y), (38 + x, 45 + y)], INK, 1.4)
+    art.rect((19 + x, 41 + y, 24 + x, 49 + y), YELLOW, 1, INK, 0.9)
+    art.rect((14 + x, 10 + y, 42 + x, 35 + y), TAN, 8, INK, 1.5)
+    art.rect((22 + x, 17 + y, 42 + x, 29 + y), PAPER, 4, INK, 1.2)
+    art.oval((29 + x, 19 + y, 31.5 + x, 24.5 + y), INK)
+    art.oval((36 + x, 19 + y, 38.5 + x, 24.5 + y), INK)
+    art.rect((12 + x, 3 + y, 44 + x, 14 + y), YELLOW, 5, INK, 1.5)
+    art.rect((10 + x, 12 + y, 47 + x, 15 + y), GOLD, 1.5, INK, 1.0)
+    art.line([(28 + x, 4 + y), (28 + x, 12 + y)], GOLD, 1.2)
+    arm_y = 37 + y + pose.swing
+    art.line([(44 + x, arm_y + 2), (49 + x, arm_y - 6)], INK, 2)
+    art.rect((45 + x, arm_y - 11, 51 + x, arm_y - 5), BLUE_SHADE, 1, INK, 1)
+    art.rect((36 + x, arm_y, 48 + x, arm_y + 10), TAN_SHADE, 4, INK, 1.4)
+    return art
+
+
 def character_sheet():
     sheet = Sheet("characters")
-    for name, draw in (("heavy", heavy), ("light", light)):
+    drawers = (
+        ("heavy", heavy), ("light", light), ("bouncer", bouncer),
+        ("glider", glider), ("builder", builder),
+    )
+    for name, draw in drawers:
         key = f"character.{name}"
         sheet.animate(f"{key}.idle", [draw(pose) for pose in IDLE], [540, 460], True)
         sheet.animate(f"{key}.run", [draw(pose) for pose in RUN], [90] * len(RUN), True)
@@ -259,7 +363,114 @@ def character_sheet():
         [55, 85],
         False,
     )
+    sheet.animate(
+        "character.glider.glide",
+        [glider(Pose(0, 2, (4, 6), (-4, 4), 2), True), glider(Pose(1, 2, (5, 7), (-3, 5), 2), True)],
+        [220, 220],
+        True,
+    )
     return sheet
+
+
+def spikes():
+    art = Drawing(40, 16)
+    art.rect((0, 12, 40, 16), BLUE_SHADE, 0, INK, 1)
+    for i in range(4):
+        left = i * 10
+        art.polygon([(left + 1, 13), (left + 5, 1.5), (left + 9, 13)], RED, INK, 1.2)
+        art.line([(left + 4, 10), (left + 5, 4)], PAPER, 0.8)
+    return art
+
+
+def spring(down):
+    art = Drawing(60, 16)
+    art.rect((3, 12.5, 57, 16), STEEL, 1.5, INK, 1)
+    pad_y = 7 if down else 0.5
+    for x0 in (14, 40):
+        zig = [(x0 + (3 if i % 2 else -3), 12.5 - (12.5 - pad_y - 4) * i / 5) for i in range(6)]
+        art.line(zig, INK, 1.6)
+    art.rect((5, pad_y, 55, pad_y + 4.5), RED, 2, INK, 1.2)
+    art.line([(9, pad_y + 1.5), (51, pad_y + 1.5)], PAPER, 0.8)
+    return art
+
+
+def item_icon(kind):
+    art = Drawing(24, 24)
+    color = {
+        "feather": PAPER, "shoes": RED, "magnet": BLUE, "balloon": PINK,
+        "double": PINK, "glide": GREEN, "scaffold": TAN,
+    }[kind]
+    art.rect((1.5, 1.5, 22.5, 22.5), color, 5, INK, 1.4)
+    if kind == "feather":
+        art.polygon([(6, 19), (9, 9), (17, 4), (15, 13)], GREEN, INK, 1)
+        art.line([(6, 19), (15, 6)], INK, 0.9)
+    elif kind == "shoes":
+        art.rect((5, 12, 17, 17), PAPER, 2, INK, 1)
+        art.rect((5, 15, 20, 19), YELLOW, 1.5, INK, 1)
+        art.line([(3, 8), (9, 8)], INK, 0.9)
+        art.line([(2, 11), (6, 11)], INK, 0.9)
+    elif kind == "magnet":
+        art.line([(7, 6), (7, 13), (12, 18), (17, 13), (17, 6)], INK, 4.4)
+        art.line([(7, 6), (7, 13), (12, 18), (17, 13), (17, 6)], RED, 2.4)
+        art.rect((5, 4, 9, 8), PAPER, 0.5, INK, 0.8)
+        art.rect((15, 4, 19, 8), PAPER, 0.5, INK, 0.8)
+    elif kind == "balloon":
+        art.oval((6, 3, 18, 16), RED, INK, 1.1)
+        art.line([(12, 16), (11, 19), (13, 21)], INK, 0.9)
+        art.oval((9, 6, 11.5, 9), PAPER)
+    elif kind == "double":
+        for oy in (0, 7):
+            art.polygon([(12, 4 + oy), (17, 9 + oy), (7, 9 + oy)], PAPER, INK, 1)
+        art.line([(8, 20), (16, 20)], INK, 1)
+    elif kind == "glide":
+        art.polygon([(3, 11), (12, 7), (21, 11), (16, 14), (12, 12), (8, 14)], GREEN_SHADE, INK, 1)
+        art.line([(5, 18), (19, 16)], INK, 0.9)
+    else:
+        art.rect((4, 13, 20, 16), YELLOW, 1, INK, 1)
+        art.line([(7, 16), (7, 20)], INK, 1.2)
+        art.line([(17, 16), (17, 20)], INK, 1.2)
+        art.line([(12, 5), (12, 10)], INK, 1.2)
+        art.polygon([(9, 8), (12, 11), (15, 8)], INK)
+    return art
+
+
+def conveyor(shift):
+    art = Drawing(40, 20)
+    art.rect((0, 0, 40, 20), STEEL)
+    art.rect((0, 0, 40, 2), INK)
+    art.rect((0, 17, 40, 20), INK)
+    for j in range(-1, 3):
+        left = shift + j * 20
+        art.polygon([(left + 3, 5), (left + 9, 9.5), (left + 3, 14), (left + 6, 14),
+                     (left + 12, 9.5), (left + 6, 5)], PAPER)
+    return art
+
+
+def crumble(cracked):
+    art = Drawing(40, 20)
+    art.rect((0, 0, 40, 20), CRUMBLE)
+    art.rect((0, 0, 40, 2), INK)
+    art.rect((0, 2, 40, 4), PAPER)
+    art.rect((0, 15, 40, 20), CRUMBLE_SHADE)
+    for x0 in (13, 27):
+        art.line([(x0, 4), (x0, 15)], CRUMBLE_SHADE, 1)
+    if cracked:
+        art.line([(6, 4), (10, 9), (7, 13), (11, 19)], INK, 1.2)
+        art.line([(24, 4), (21, 10), (26, 14), (23, 19)], INK, 1.2)
+        art.line([(33, 6), (37, 11)], INK, 1)
+    return art
+
+
+def lift():
+    art = Drawing(40, 20)
+    art.rect((0, 0, 40, 20), YELLOW)
+    art.rect((0, 0, 40, 2), INK)
+    art.rect((0, 2, 40, 4), PAPER)
+    art.rect((0, 16, 40, 20), GOLD)
+    for x0 in (8, 28):
+        art.polygon([(x0 - 5, 10), (x0 - 1, 6), (x0 - 1, 14)], INK)
+        art.polygon([(x0 + 5, 10), (x0 + 1, 6), (x0 + 1, 14)], INK)
+    return art
 
 
 def spawn():
@@ -360,6 +571,16 @@ def props_sheet():
     sheet.add("item.jump_boost", icon("jump"), (0.5, 0.5))
     sheet.add("ability.brace", icon("brace"), (0.5, 0.5))
     sheet.add("ability.air_dash", icon("dash"), (0.5, 0.5))
+    sheet.add("ability.double_jump", item_icon("double"), (0.5, 0.5))
+    sheet.add("ability.glide", item_icon("glide"), (0.5, 0.5))
+    sheet.add("ability.scaffold", item_icon("scaffold"), (0.5, 0.5))
+    sheet.add("item.feather", item_icon("feather"), (0.5, 0.5))
+    sheet.add("item.speed_shoes", item_icon("shoes"), (0.5, 0.5))
+    sheet.add("item.coin_magnet", item_icon("magnet"), (0.5, 0.5))
+    sheet.add("item.rescue_balloon", item_icon("balloon"), (0.5, 0.5))
+    sheet.add("spikes", spikes(), (0, 0))
+    sheet.add("spring.up", spring(False))
+    sheet.add("spring.down", spring(True))
     return sheet
 
 
@@ -396,6 +617,11 @@ def terrain_sheet():
     warning.line([(0, 1), (40, 1)], INK, 1)
     warning.line([(0, 7), (40, 7)], INK, 1)
     sheet.add("ledge.warning", warning, (0, 0))
+    sheet.animate("conveyor", [conveyor(shift) for shift in (0, 20 / 3, 40 / 3)], [90, 90, 90],
+                  True, (0, 0))
+    sheet.add("crumble", crumble(False), (0, 0))
+    sheet.add("crumble.cracked", crumble(True), (0, 0))
+    sheet.add("lift", lift(), (0, 0))
     return sheet
 
 

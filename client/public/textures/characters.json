@@ -280,10 +280,430 @@
         "y": 1
       }
     },
-    "character.heavy.brace.0": {
+    "character.bouncer.idle.0": {
       "frame": {
         "x": 260,
         "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.idle.1": {
+      "frame": {
+        "x": 354,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.run.0": {
+      "frame": {
+        "x": 448,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.run.1": {
+      "frame": {
+        "x": 542,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.run.2": {
+      "frame": {
+        "x": 636,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.run.3": {
+      "frame": {
+        "x": 730,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.run.4": {
+      "frame": {
+        "x": 824,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.run.5": {
+      "frame": {
+        "x": 918,
+        "y": 334,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.jump.0": {
+      "frame": {
+        "x": 2,
+        "y": 460,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.bouncer.jump.1": {
+      "frame": {
+        "x": 96,
+        "y": 460,
+        "w": 88,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.idle.0": {
+      "frame": {
+        "x": 190,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.idle.1": {
+      "frame": {
+        "x": 300,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.run.0": {
+      "frame": {
+        "x": 410,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.run.1": {
+      "frame": {
+        "x": 520,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.run.2": {
+      "frame": {
+        "x": 630,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.run.3": {
+      "frame": {
+        "x": 740,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.run.4": {
+      "frame": {
+        "x": 850,
+        "y": 460,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.run.5": {
+      "frame": {
+        "x": 2,
+        "y": 586,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.jump.0": {
+      "frame": {
+        "x": 112,
+        "y": 586,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.jump.1": {
+      "frame": {
+        "x": 222,
+        "y": 586,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.idle.0": {
+      "frame": {
+        "x": 332,
+        "y": 586,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.idle.1": {
+      "frame": {
+        "x": 442,
+        "y": 586,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.run.0": {
+      "frame": {
+        "x": 552,
+        "y": 586,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.run.1": {
+      "frame": {
+        "x": 662,
+        "y": 586,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.run.2": {
+      "frame": {
+        "x": 772,
+        "y": 586,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.run.3": {
+      "frame": {
+        "x": 882,
+        "y": 586,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.run.4": {
+      "frame": {
+        "x": 2,
+        "y": 720,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.run.5": {
+      "frame": {
+        "x": 112,
+        "y": 720,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.jump.0": {
+      "frame": {
+        "x": 222,
+        "y": 720,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.builder.jump.1": {
+      "frame": {
+        "x": 332,
+        "y": 720,
+        "w": 104,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.heavy.brace.0": {
+      "frame": {
+        "x": 442,
+        "y": 720,
         "w": 128,
         "h": 160
       },
@@ -296,8 +716,8 @@
     },
     "character.heavy.brace.1": {
       "frame": {
-        "x": 394,
-        "y": 334,
+        "x": 576,
+        "y": 720,
         "w": 128,
         "h": 160
       },
@@ -310,8 +730,8 @@
     },
     "character.light.dash.0": {
       "frame": {
-        "x": 528,
-        "y": 334,
+        "x": 710,
+        "y": 720,
         "w": 80,
         "h": 112
       },
@@ -324,9 +744,37 @@
     },
     "character.light.dash.1": {
       "frame": {
-        "x": 614,
-        "y": 334,
+        "x": 796,
+        "y": 720,
         "w": 80,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.glide.0": {
+      "frame": {
+        "x": 882,
+        "y": 720,
+        "w": 104,
+        "h": 112
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "character.glider.glide.1": {
+      "frame": {
+        "x": 2,
+        "y": 886,
+        "w": 104,
         "h": 112
       },
       "rotated": false,
@@ -370,6 +818,54 @@
       "character.light.jump.0",
       "character.light.jump.1"
     ],
+    "character.bouncer.idle": [
+      "character.bouncer.idle.0",
+      "character.bouncer.idle.1"
+    ],
+    "character.bouncer.run": [
+      "character.bouncer.run.0",
+      "character.bouncer.run.1",
+      "character.bouncer.run.2",
+      "character.bouncer.run.3",
+      "character.bouncer.run.4",
+      "character.bouncer.run.5"
+    ],
+    "character.bouncer.jump": [
+      "character.bouncer.jump.0",
+      "character.bouncer.jump.1"
+    ],
+    "character.glider.idle": [
+      "character.glider.idle.0",
+      "character.glider.idle.1"
+    ],
+    "character.glider.run": [
+      "character.glider.run.0",
+      "character.glider.run.1",
+      "character.glider.run.2",
+      "character.glider.run.3",
+      "character.glider.run.4",
+      "character.glider.run.5"
+    ],
+    "character.glider.jump": [
+      "character.glider.jump.0",
+      "character.glider.jump.1"
+    ],
+    "character.builder.idle": [
+      "character.builder.idle.0",
+      "character.builder.idle.1"
+    ],
+    "character.builder.run": [
+      "character.builder.run.0",
+      "character.builder.run.1",
+      "character.builder.run.2",
+      "character.builder.run.3",
+      "character.builder.run.4",
+      "character.builder.run.5"
+    ],
+    "character.builder.jump": [
+      "character.builder.jump.0",
+      "character.builder.jump.1"
+    ],
     "character.heavy.brace": [
       "character.heavy.brace.0",
       "character.heavy.brace.1"
@@ -377,6 +873,10 @@
     "character.light.dash": [
       "character.light.dash.0",
       "character.light.dash.1"
+    ],
+    "character.glider.glide": [
+      "character.glider.glide.0",
+      "character.glider.glide.1"
     ]
   },
   "meta": {
@@ -439,6 +939,81 @@
         ],
         "loop": false
       },
+      "character.bouncer.idle": {
+        "durationsMs": [
+          540,
+          460
+        ],
+        "loop": true
+      },
+      "character.bouncer.run": {
+        "durationsMs": [
+          90,
+          90,
+          90,
+          90,
+          90,
+          90
+        ],
+        "loop": true
+      },
+      "character.bouncer.jump": {
+        "durationsMs": [
+          120,
+          120
+        ],
+        "loop": false
+      },
+      "character.glider.idle": {
+        "durationsMs": [
+          540,
+          460
+        ],
+        "loop": true
+      },
+      "character.glider.run": {
+        "durationsMs": [
+          90,
+          90,
+          90,
+          90,
+          90,
+          90
+        ],
+        "loop": true
+      },
+      "character.glider.jump": {
+        "durationsMs": [
+          120,
+          120
+        ],
+        "loop": false
+      },
+      "character.builder.idle": {
+        "durationsMs": [
+          540,
+          460
+        ],
+        "loop": true
+      },
+      "character.builder.run": {
+        "durationsMs": [
+          90,
+          90,
+          90,
+          90,
+          90,
+          90
+        ],
+        "loop": true
+      },
+      "character.builder.jump": {
+        "durationsMs": [
+          120,
+          120
+        ],
+        "loop": false
+      },
       "character.heavy.brace": {
         "durationsMs": [
           100,
@@ -452,6 +1027,13 @@
           85
         ],
         "loop": false
+      },
+      "character.glider.glide": {
+        "durationsMs": [
+          220,
+          220
+        ],
+        "loop": true
       }
     }
   }

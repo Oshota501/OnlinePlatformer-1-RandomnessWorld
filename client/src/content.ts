@@ -1,6 +1,6 @@
 // Content and protocol types shared with the Rust server (`v1`).
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export interface GameConfig {
   stageWidth: number;
@@ -17,7 +17,8 @@ export interface GameConfig {
   transitionTime: number;
   shopRange: number;
   maxGenerationAttempts: number;
-  requiredComposition: string[];
+  teamSize: number;
+  themes: string[];
 }
 
 export interface CharacterDef {
@@ -32,6 +33,7 @@ export interface CharacterDef {
   jumpVelocity: number;
   abilityId: string;
   materialId: string;
+  color: string;
 }
 
 export interface AbilityDef {
@@ -42,6 +44,8 @@ export interface AbilityDef {
   duration: number;
   cooldown: number;
   speed: number;
+  fallSpeed: number;
+  platformWidth: number;
 }
 
 export interface ItemDef {
@@ -51,6 +55,19 @@ export interface ItemDef {
   description: string;
   price: number;
   jumpMultiplier: number;
+  duration: number;
+  speedMultiplier: number;
+  fallSpeedCap: number;
+  magnetRange: number;
+}
+
+export type ItemUse = "arm" | "activate" | "passive";
+
+/** How the Q key treats an item (mirrors `ItemDef::usage`). */
+export function itemUse(item: ItemDef): ItemUse {
+  if (item.behaviorId === "jump_boost") return "arm";
+  if (item.behaviorId === "rescue") return "passive";
+  return "activate";
 }
 
 export interface ClientContent {
@@ -69,8 +86,22 @@ export interface Rect {
   h: number;
 }
 
+export type PlatformKind = "signal" | "loop" | "crumble";
+
+export interface PlatformDef extends Rect {
+  id: string;
+  kind: PlatformKind;
+  dx: number;
+  dy: number;
+  speed: number;
+  delay: number;
+  respawn: number;
+  material: string;
+}
+
 export interface StageLayout {
   templateId: string;
+  theme: string;
   fixed: boolean;
   attempts: number;
   width: number;
@@ -82,7 +113,10 @@ export interface StageLayout {
   coins: (Rect & { id: string; value: number })[];
   shops: (Rect & { id: string; itemId: string; price: number; stock: number })[];
   switches: (Rect & { id: string; target: string; latch: boolean })[];
-  platforms: (Rect & { id: string; dx: number; dy: number; speed: number; material: string })[];
+  platforms: PlatformDef[];
+  hazards: (Rect & { id: string })[];
+  springs: (Rect & { id: string; power: number })[];
+  conveyors: (Rect & { id: string; speed: number })[];
 }
 
 export interface Body {
@@ -99,6 +133,15 @@ export interface Body {
   abilityCooldown: number;
   dashTime: number;
   dashAvailable: boolean;
+  glideTime: number;
+  scaffoldTime: number;
+  scaffoldX: number;
+  scaffoldY: number;
+}
+
+export interface ActiveEffect {
+  itemId: string;
+  remaining: number;
 }
 
 export interface PlayerSnapshot {
@@ -116,8 +159,12 @@ export interface PlayerSnapshot {
   abilityCooldown: number;
   dashAvailable: boolean;
   dashing: boolean;
+  gliding: boolean;
+  scaffold: Rect | null;
   item: string | null;
   itemArmed: boolean;
+  effects: ActiveEffect[];
+  rescued: boolean;
   body: Body;
 }
 
@@ -128,7 +175,16 @@ export interface GameSnapshot {
   coins: number;
   clearedStages: number;
   players: PlayerSnapshot[];
-  platforms: { id: string; x: number; y: number; active: boolean }[];
+  platforms: {
+    id: string;
+    x: number;
+    y: number;
+    active: boolean;
+    progress: number;
+    forward: boolean;
+    present: boolean;
+    shaking: boolean;
+  }[];
   pressedSwitches: string[];
   collectedCoins: string[];
   shops: { id: string; stock: number }[];

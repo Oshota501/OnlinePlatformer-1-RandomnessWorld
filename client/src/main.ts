@@ -344,7 +344,7 @@ function renderLobby(state: RoomState): void {
       button.disabled = owner !== undefined && owner.id !== selfId;
       const swatch = document.createElement("span");
       swatch.className = "swatch";
-      swatch.style.background = c.id === "character.heavy" ? "#8e9fb8" : "#f0b37e";
+      swatch.style.background = c.color;
       swatch.style.width = `${c.drawWidth * 1.4}rem`;
       swatch.style.height = `${c.drawHeight * 1.4}rem`;
       const title = document.createElement("strong");
@@ -355,7 +355,10 @@ function renderLobby(state: RoomState): void {
       abilityText.textContent = ability ? `アビリティ「${ability.name}」：${ability.description}` : "";
       const ownerText = document.createElement("small");
       ownerText.textContent = owner ? `選択中：${owner.name}` : "未選択";
-      button.append(swatch, title, desc, abilityText, ownerText);
+      const statsText = document.createElement("small");
+      const jump = (c.jumpVelocity * c.jumpVelocity) / (2 * content!.game.gravity);
+      statsText.textContent = `速さ ${c.speed} マス/秒・ジャンプ ${jump.toFixed(1)} マス`;
+      button.append(swatch, title, desc, abilityText, statsText, ownerText);
       button.onclick = () => {
         $("lobby-error").textContent = "";
         connection?.send("lobby.selectCharacter", { characterId: c.id });

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import type { AbilityDef, CharacterDef, GameConfig, Rect } from "../src/content.ts";
-import { newBody, statsFrom, step } from "../src/game/physics.ts";
+import { newBody, statsFrom, step, type Conveyor, type Spring } from "../src/game/physics.ts";
 
 const contentDir = new URL("../../content/", import.meta.url);
 const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(name, contentDir), "utf8")) as T;
@@ -19,7 +19,17 @@ interface Case {
   start: [number, number];
   solids: Rect[];
   backs?: Rect[];
-  inputs: { ticks: number; moveDir?: number; jump?: boolean; ability?: boolean; jumpMultiplier?: number }[];
+  springs?: Spring[];
+  conveyors?: Conveyor[];
+  inputs: {
+    ticks: number;
+    moveDir?: number;
+    jump?: boolean;
+    ability?: boolean;
+    jumpMultiplier?: number;
+    speedMultiplier?: number;
+    fallSpeedCap?: number;
+  }[];
   expect: { x: number; y: number; vx: number; vy: number; grounded: boolean };
 }
 
@@ -29,7 +39,15 @@ for (const c of read<Case[]>("tests/physics-cases.json")) {
     const ability = abilities.find((a) => a.id === character.abilityId)!;
     const stats = statsFrom(character, ability);
     const body = newBody(c.start[0], c.start[1]);
-    const world = { solids: c.solids, platforms: [], platformDeltas: [], backs: c.backs ?? [], stageWidth: game.stageWidth };
+    const world = {
+      solids: c.solids,
+      platforms: [],
+      platformDeltas: [],
+      backs: c.backs ?? [],
+      springs: c.springs ?? [],
+      conveyors: c.conveyors ?? [],
+      stageWidth: game.stageWidth,
+    };
     const dt = 1 / game.tickRate;
     for (const segment of c.inputs) {
       for (let tick = 0; tick < segment.ticks; tick++) {
@@ -41,6 +59,8 @@ for (const c of read<Case[]>("tests/physics-cases.json")) {
             jump: (segment.jump ?? false) && tick === 0,
             ability: (segment.ability ?? false) && tick === 0,
             jumpMultiplier: segment.jumpMultiplier ?? 0,
+            speedMultiplier: segment.speedMultiplier ?? 0,
+            fallSpeedCap: segment.fallSpeedCap ?? 0,
           },
           world,
           game,

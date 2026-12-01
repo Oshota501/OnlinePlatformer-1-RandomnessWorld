@@ -66,7 +66,7 @@ const MESSAGES: Record<string, string> = {
   CANNOT_START: "開始条件を満たしていません。",
   VERSION_MISMATCH: "ゲームが更新されました。ページを再読み込みしてください。",
   WAITING_FOR_PLAYERS: "参加者があと1人必要です。",
-  INVALID_COMPOSITION: "大柄タイプと軽量タイプを1人ずつ選んでください。",
+  NO_STAGES_FOR_TEAM: "この組み合わせで遊べるステージがありません。別のキャラクターを選んでください。",
   NOT_READY: "全員の準備完了を待っています。",
   PLAYER_DISCONNECTED: "接続していない参加者がいます。",
   NOT_IN_LOBBY: "ロビーでのみ操作できます。",
