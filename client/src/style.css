@@ -362,3 +362,14 @@ input:focus-visible,
   padding: 0.4rem 1rem;
   border-radius: 8px;
 }
+
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: -1cqw;
+  background-image: url("/textures/props.png");
+  background-size: 512px 512px;
+  background-repeat: no-repeat;
+}

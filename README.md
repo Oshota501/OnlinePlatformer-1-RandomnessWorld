@@ -111,5 +111,5 @@ node client/e2e/two-players.mjs http://localhost:3000 /tmp
 | `server/src/stage.rs` | シードによるステージ生成、配置の検査、到達可能性の検査と固定配置への切替 |
 | `server/src/physics.rs`・`game.rs` | 移動・衝突、挑戦の進行（コイン、ショップ、ゴール、落下・復帰） |
 | `server/src/room.rs`・`api.rs` | ルームのタスク（60 Hz更新・20 Hz配信・再接続）、HTTP API、ゲストセッション、回数制限、WebSocket |
-| `client/src/game/` | 移動予測（`physics.ts`）、補間とHUD・ショップ（`session.ts`）、PixiJS描画（`renderer.ts`） |
+| `client/src/game/` | 移動予測（`physics.ts`）、補間とHUD・ショップ（`session.ts`）、PixiJS描画（`renderer.ts`）、テクスチャアトラスの読込とアニメーション（`atlas.ts`）。アトラスが読めない場合は単色で描画する |
 | `client/src/main.ts` | 画面遷移とロビー・結果画面 |Render向けの構成は [render.yaml](render.yaml) と [デプロイ仕様](docs/06-architecture.md#renderへのデプロイ) を参照。

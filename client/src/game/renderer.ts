@@ -1,11 +1,12 @@
 // PixiJS renderer. Static terrain becomes merged quad meshes uploaded once per
 // stage; moving parts and characters are redrawn from synchronized state.
 //
-// Everything is drawn with flat colors keyed by material ID for now. The
-// texture atlases (TODO section 6) can replace `MATERIAL_COLORS` lookups with
-// atlas frames without changing the stage or state code.
+// The texture atlases in client/public/textures/ are used when they load;
+// otherwise everything falls back to flat colors keyed by material ID.
 
-import { Application, Container, Graphics, Mesh, MeshGeometry, Texture } from "pixi.js";
+import { Application, Container, Graphics, Mesh, MeshGeometry, Sprite, Texture } from "pixi.js";
+
+import { ATLAS_PX_PER_TILE, type Atlas, animationFrame, loadAtlas } from "./atlas.ts";
 
 import type { CharacterDef, Rect, StageLayout } from "../content.ts";
 
@@ -45,6 +46,7 @@ export interface DrawPlayer {
   bracing: boolean;
   dashing: boolean;
   grounded: boolean;
+  vx: number;
   vy: number;
   isSelf: boolean;
   hitbox: Rect;
@@ -112,9 +114,27 @@ export class StageRenderer {
   private propLayer = new Graphics();
   private playerLayer = new Graphics();
   private debugLayer = new Graphics();
+  private spriteProps = new Container();
+  private spritePlayers = new Container();
   private stageResources: { destroy(): void }[] = [];
   private layout: StageLayout | null = null;
+  private atlas: Atlas | null = null;
+  private coinSprites = new Map<string, Sprite>();
+  private shopSprites = new Map<string, Sprite>();
+  private switchSprites = new Map<string, Sprite>();
+  private platformSprites = new Map<string, Container>();
+  private playerSprites = new Map<number, { sprite: Sprite; anim: string; since: number }>();
   showHitboxes = false;
+
+  /** Atlas rectangle (1x units) of a props icon such as `item.jump_boost`. */
+  iconFrame(key: string): { x: number; y: number } | null {
+    const texture = this.atlas?.props.textures[key];
+    return texture ? { x: texture.frame.x, y: texture.frame.y } : null;
+  }
+
+  get textured(): boolean {
+    return this.atlas !== null;
+  }
 
   async init(canvas: HTMLCanvasElement): Promise<void> {
     const context = canvas.getContext("webgl2", { stencil: true, antialias: true });
@@ -134,8 +154,215 @@ export class StageRenderer {
       sharedTicker: false,
     });
     this.world.scale.set(TILE);
-    this.world.addChild(this.terrainLayer, this.propLayer, this.playerLayer, this.debugLayer);
+    this.world.addChild(
+      this.terrainLayer,
+      this.propLayer,
+      this.spriteProps,
+      this.playerLayer,
+      this.spritePlayers,
+      this.debugLayer,
+    );
     this.app.stage.addChild(this.world);
+    try {
+      this.atlas = await loadAtlas();
+    } catch (error) {
+      console.warn("Texture atlases could not be loaded; using flat colors.", error);
+    }
+  }
+
+  private sprite(texture: Texture, anchorX = 0, anchorY = 0): Sprite {
+    const sprite = new Sprite(texture);
+    sprite.anchor.set(anchorX, anchorY);
+    sprite.scale.set(1 / ATLAS_PX_PER_TILE);
+    return sprite;
+  }
+
+  /** Repeats a 1-tile-wide terrain frame along `width` tiles at (x, y). */
+  private strip(target: Container, texture: Texture, x: number, y: number, width: number, height?: number): void {
+    for (let cx = x; cx < x + width - 1e-6; cx += 1) {
+      const sprite = this.sprite(texture);
+      sprite.position.set(cx, y);
+      sprite.width = Math.min(1, x + width - cx);
+      if (height !== undefined) sprite.height = height;
+      target.addChild(sprite);
+    }
+  }
+
+  /** Terrain mesh split into 1-tile cells, each mapped to the fill frame's own UVs. */
+  private texturedTerrain(layout: StageLayout, atlas: Atlas): void {
+    const fill = atlas.terrain.textures["ground.fill"];
+    const source = fill.source;
+    const f = fill.frame;
+    const cells: Rect[] = [];
+    for (const r of mergeRects(layout.solids)) {
+      for (let cy = r.y; cy < r.y + r.h - 1e-6; cy += 1) {
+        for (let cx = r.x; cx < r.x + r.w - 1e-6; cx += 1) {
+          cells.push({ x: cx, y: cy, w: Math.min(1, r.x + r.w - cx), h: Math.min(1, r.y + r.h - cy) });
+        }
+      }
+    }
+    const geometryData = buildQuadGeometry(cells);
+    cells.forEach((c, i) => {
+      const u0 = f.x / source.width;
+      const v0 = f.y / source.height;
+      const u1 = (f.x + f.width * c.w) / source.width;
+      const v1 = (f.y + f.height * c.h) / source.height;
+      geometryData.uvs.set([u0, v0, u1, v0, u1, v1, u0, v1], i * 8);
+    });
+    const geometry = new MeshGeometry(geometryData);
+    const texture = new Texture({ source });
+    const mesh = new Mesh({ geometry, texture });
+    this.terrainLayer.addChild(mesh);
+    this.stageResources.push(mesh, geometry);
+
+    const decor = new Container();
+    for (const s of layout.solids) {
+      this.strip(decor, atlas.terrain.textures["ground.edge"], s.x, s.y, s.w);
+      for (const side of [s.x, s.x + s.w]) {
+        const isLeft = side === s.x;
+        const covered = layout.solids.some(
+          (o) =>
+            o !== s &&
+            o.y <= s.y + 0.01 &&
+            o.y + o.h > s.y &&
+            (isLeft ? Math.abs(o.x + o.w - side) < 0.01 : Math.abs(o.x - side) < 0.01),
+        );
+        const atWall = side <= 0.01 || side >= layout.width - 0.01;
+        if (!covered && !atWall) {
+          const warning = this.sprite(atlas.terrain.textures["ledge.warning"]);
+          warning.width = 0.6;
+          warning.position.set(isLeft ? side : side - 0.6, s.y);
+          decor.addChild(warning);
+        }
+      }
+    }
+    for (const [x, y] of layout.spawns) {
+      const spawn = this.sprite(atlas.props.textures["spawn"], 0.5, 1);
+      spawn.position.set(x, y);
+      decor.addChild(spawn);
+    }
+    const fall = new Graphics().rect(0, layout.fallY - 0.08, layout.width, 0.08).fill({ color: COLORS.danger, alpha: 0.6 });
+    decor.addChild(fall);
+    this.terrainLayer.addChild(decor);
+    this.stageResources.push(decor);
+  }
+
+  private buildPropSprites(layout: StageLayout, atlas: Atlas): void {
+    this.spriteProps.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.coinSprites.clear();
+    this.shopSprites.clear();
+    this.switchSprites.clear();
+    this.platformSprites.clear();
+    const props = atlas.props.textures;
+    const goal = this.sprite(props["goal"], 0.5, 1);
+    goal.position.set(layout.goal.x + layout.goal.w / 2, layout.goal.y + layout.goal.h);
+    this.spriteProps.addChild(goal);
+    for (const p of layout.platforms) {
+      const container = new Container();
+      this.strip(container, atlas.terrain.textures["platform"], 0, 0, p.w, p.h);
+      this.platformSprites.set(p.id, container);
+      this.spriteProps.addChild(container);
+    }
+    for (const sw of layout.switches) {
+      const sprite = this.sprite(props["switch.up"], 0.5, 1);
+      sprite.position.set(sw.x + sw.w / 2, sw.y + sw.h);
+      sprite.width = sw.w;
+      this.switchSprites.set(sw.id, sprite);
+      this.spriteProps.addChild(sprite);
+    }
+    for (const shop of layout.shops) {
+      const sprite = this.sprite(props["shop.open"], 0.5, 1);
+      sprite.position.set(shop.x + shop.w / 2, shop.y + shop.h);
+      this.shopSprites.set(shop.id, sprite);
+      this.spriteProps.addChild(sprite);
+    }
+    for (const coin of layout.coins) {
+      const sprite = this.sprite(props["coin.0"], 0.5, 0.5);
+      sprite.position.set(coin.x + coin.w / 2, coin.y + coin.h / 2);
+      this.coinSprites.set(coin.id, sprite);
+      this.spriteProps.addChild(sprite);
+    }
+  }
+
+  private drawTextured(state: DrawState, layout: StageLayout, atlas: Atlas): void {
+    const props = atlas.props.textures;
+    const ms = state.time * 1000;
+    const g = this.propLayer;
+    g.clear();
+    for (const p of layout.platforms) {
+      g.moveTo(p.x + p.w / 2, p.y + p.h / 2)
+        .lineTo(p.x + p.dx + p.w / 2, p.y + p.dy + p.h / 2)
+        .stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.4 });
+      const pos = state.platforms.get(p.id) ?? { x: p.x, y: p.y };
+      this.platformSprites.get(p.id)?.position.set(pos.x, pos.y);
+    }
+    for (const sw of layout.switches) {
+      const sprite = this.switchSprites.get(sw.id);
+      if (sprite) sprite.texture = props[state.pressedSwitches.has(sw.id) ? "switch.down" : "switch.up"];
+    }
+    for (const shop of layout.shops) {
+      const sprite = this.shopSprites.get(shop.id);
+      const soldOut = (state.shopStock.get(shop.id) ?? shop.stock) <= 0;
+      if (sprite) sprite.texture = props[soldOut ? "shop.sold_out" : "shop.open"];
+    }
+    const coinFrame = animationFrame(atlas.props, atlas, "coin", ms);
+    for (const coin of layout.coins) {
+      const sprite = this.coinSprites.get(coin.id);
+      if (!sprite) continue;
+      sprite.visible = !state.collectedCoins.has(coin.id);
+      sprite.texture = coinFrame;
+    }
+
+    const pg = this.playerLayer;
+    pg.clear();
+    const seen = new Set<number>();
+    for (const p of state.players) {
+      seen.add(p.id);
+      let entry = this.playerSprites.get(p.id);
+      if (!entry) {
+        const sprite = this.sprite(Texture.EMPTY, 0.5, 1);
+        this.spritePlayers.addChild(sprite);
+        entry = { sprite, anim: "", since: ms };
+        this.playerSprites.set(p.id, entry);
+      }
+      const base = p.character.id;
+      let anim = `${base}.idle`;
+      if (p.bracing) anim = `${base}.brace`;
+      else if (p.dashing) anim = `${base}.dash`;
+      else if (!p.grounded) anim = `${base}.jump`;
+      else if (Math.abs(p.vx) > 0.1) anim = `${base}.run`;
+      if (!atlas.characters.animations[anim]) anim = `${base}.idle`;
+      if (anim !== entry.anim) {
+        entry.anim = anim;
+        entry.since = ms;
+      }
+      let texture: Texture;
+      if (anim.endsWith(".jump")) {
+        // Rising or falling frame from the vertical speed.
+        texture = atlas.characters.animations[anim][p.vy < 0 ? 0 : 1];
+      } else {
+        texture = animationFrame(atlas.characters, atlas, anim, ms - entry.since);
+      }
+      const sprite = entry.sprite;
+      sprite.texture = texture;
+      sprite.visible = p.alive;
+      sprite.position.set(p.x, p.y);
+      sprite.scale.set((p.facing < 0 ? -1 : 1) / ATLAS_PX_PER_TILE, 1 / ATLAS_PX_PER_TILE);
+      if (p.alive && p.dashing) {
+        for (let k = 1; k <= 3; k++) {
+          pg.roundRect(p.x - p.facing * k * 0.3 - p.character.drawWidth / 2, p.y - p.character.drawHeight + 0.2, p.character.drawWidth, p.character.drawHeight - 0.2, 0.2).fill({
+            color: COLORS.light,
+            alpha: 0.25 / k,
+          });
+        }
+      }
+    }
+    for (const [id, entry] of this.playerSprites) {
+      if (!seen.has(id)) {
+        entry.sprite.destroy();
+        this.playerSprites.delete(id);
+      }
+    }
   }
 
   /** Uploads the static terrain of a new stage and releases the previous one. */
@@ -144,6 +371,11 @@ export class StageRenderer {
     this.stageResources = [];
     this.terrainLayer.removeChildren();
     this.layout = layout;
+    if (this.atlas) {
+      this.texturedTerrain(layout, this.atlas);
+      this.buildPropSprites(layout, this.atlas);
+      return;
+    }
 
     const byMaterial = new Map<string, Rect[]>();
     for (const rect of mergeRects(layout.solids)) {
@@ -198,6 +430,11 @@ export class StageRenderer {
   draw(state: DrawState): void {
     const layout = this.layout;
     if (!layout) return;
+    if (this.atlas) {
+      this.drawTextured(state, layout, this.atlas);
+      this.drawDebug(state, layout);
+      return;
+    }
     const g = this.propLayer;
     g.clear();
 
@@ -283,6 +520,11 @@ export class StageRenderer {
       }
     }
 
+    this.drawDebug(state, layout);
+  }
+
+  private drawDebug(state: DrawState, layout: StageLayout): void {
+    const goal = layout.goal;
     const d = this.debugLayer;
     d.clear();
     if (this.showHitboxes) {

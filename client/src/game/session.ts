@@ -388,6 +388,7 @@ export class GameSession {
           bracing: body.braceTime > 0,
           dashing: body.dashTime > 0,
           grounded: body.grounded,
+          vx: body.vx,
           vy: body.vy,
           isSelf: true,
           hitbox: hitbox({ ...body, x, y }, stats),
@@ -410,6 +411,7 @@ export class GameSession {
         bracing: src.bracing > 0,
         dashing: src.dashing,
         grounded: src.grounded,
+        vx: src.vx,
         vy: src.vy,
         isSelf: p.id === this.selfId,
         hitbox: { x: x - stats.width / 2, y: y - stats.height, w: stats.width, h: stats.height },
@@ -498,6 +500,8 @@ export class GameSession {
           : `○ ${ability.name}：着地で回復`;
     }
     $("hud-ability").textContent = abilityText;
+    this.setIcon("hud-ability-icon", ability?.id ?? null, false);
+    this.setIcon("hud-item-icon", me.item, !me.itemArmed);
     const item = me.item ? this.content.items.find((i) => i.id === me.item) : null;
     $("hud-item").textContent = item
       ? `所持品：${item.name}${me.itemArmed ? "（待機中・次の地上ジャンプで使用）" : "（Qで待機）"}`
@@ -514,6 +518,16 @@ export class GameSession {
     const rtt = this.connection.rtt;
     $("hud-ping").textContent = rtt === null ? "" : `通信 ${Math.round(rtt)} ms`;
     if (this.shopOpen) this.renderShop();
+  }
+
+  private setIcon(id: string, key: string | null, dim: boolean): void {
+    const el = $(id);
+    const frame = key ? this.renderer.iconFrame(key) : null;
+    el.hidden = frame === null;
+    if (!frame) return;
+    // Frames are in 1x units, matching the 512 px background size of the 2x atlas.
+    el.style.backgroundPosition = `-${frame.x}px -${frame.y}px`;
+    el.style.opacity = dim ? "0.6" : "1";
   }
 
   private shopInRange(): string | null {
