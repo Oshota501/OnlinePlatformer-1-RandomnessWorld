@@ -1,10 +1,10 @@
 # 8. テクスチャ・画像の制作一覧
 
-[ゲーム要素一覧](07-game-elements.md) をもとに、試作で作る画像の候補をまとめる。フレーム数と素材キーは制作・実装間ですり合わせるための初期案。制作の進捗は [TODO.mdのテクスチャ・画像制作](../TODO.md#6-テクスチャ画像制作) で扱う。
+[ゲーム要素一覧](07-game-elements.md) をもとに、試作で使う画像と読み込み方法をまとめる。制作の進捗は [TODO.mdのテクスチャ・画像制作](../TODO.md#6-テクスチャ画像制作) で扱う。
 
 ## キャラクター
 
-| 対象 | 用途と内訳 | 1フレームの実寸 | 素材キー案 |
+| 対象 | 用途と内訳 | 1フレームの実寸 | アニメーションキー |
 | --- | --- | --- | --- |
 | 大柄タイプ | 待機2、走行6、上昇・下降2、踏ん張りの入り・維持2の計12フレーム。幅広い輪郭と、踏ん張り中の平らな背中が見える形。 | 128×160 px | `character.heavy.idle`、`.run`、`.jump`、`.brace` |
 | 軽量タイプ | 待機2、走行6、上昇・下降2、空中ダッシュの入り・維持2の計12フレーム。小さな輪郭と、進行方向への傾きで動作を見せる。 | 80×112 px | `character.light.idle`、`.run`、`.jump`、`.dash` |
@@ -13,7 +13,7 @@
 
 ## からくり・小物・HUD
 
-| 対象 | 制作する画像 | 1フレームの実寸 | 素材キー案 |
+| 対象 | 画像 | 1フレームの実寸 | 素材キー |
 | --- | --- | --- | --- |
 | 開始地点 | 開始・復帰位置の目印1枚。 | 80×16 px | `spawn` |
 | ゴール | スタートと区別できる門や旗1枚。 | 80×120 px | `goal` |
@@ -27,7 +27,7 @@
 
 ## 地形メッシュに貼る素材
 
-| 対象 | 制作する画像 | 実寸 | 素材キー案 |
+| 対象 | 画像 | 実寸 | 素材キー |
 | --- | --- | --- | --- |
 | 静的地形 | 地形の面と上端の縁を各1枚。 | 80×80 px、80×16 px | `ground.fill`、`ground.edge` |
 | 可動足場 | 静的地形と区別する短い帯を1枚。 | 80×40 px | `platform` |
@@ -37,9 +37,45 @@
 
 ## 出力と確認
 
-- 初期案は計41フレーム。キャラクター24、からくり・小物・HUD 13、地形4を、用途別の3アトラスに収録する。
+- 計41フレーム。キャラクター24、からくり・小物・HUD 13、地形4を、用途別の3アトラスに収録する。
 - アトラスは `client/public/textures/` にPNGとJSONをセットで配置する。PNGはRGBA各8 bit・sRGB・透過あり。各画像は基準画面の2倍で作り、素材の端を2 px以上押し出す。アトラスは標準1024×1024 px、上限2048×2048 px。2倍素材として読み込み、ゲーム内では半分の寸法で表示する。
 - JSONには素材キー、画像内の矩形、アンカー、アニメーションのフレーム順・再生時間を記録する。矩形と押し出し領域が重ならないことを確認する。
 - PixiJSで各アトラスを読み込み、実際の表示サイズでキャラクターの足元、左右反転、状態の見分けやすさ、素材のにじみを確認する。
+
+## PixiJSでの読み込み
+
+| 配信URL | 参照するデータ |
+| --- | --- |
+| `/textures/characters.json` | `sheet.animations["character.heavy.idle"]` などでアニメーションを取得する。 |
+| `/textures/props.json` | 回転コインは `sheet.animations.coin`。HUD用の正面コインは `sheet.textures["coin.0"]`。静止画は表の素材キーで `sheet.textures` を引く。 |
+| `/textures/terrain.json` | `sheet.textures["platform"]` などの `Texture` をメッシュに使う。 |
+
+各JSONはPixiJSのスプライトシート形式で、対応PNGは同じディレクトリにある。Viteは `client/public/textures/` をビルド成果物の `/textures/` にコピーする。 `meta.scale` は `"2"`。矩形の値はPNG上のピクセル数で、PixiJSが表示寸法を半分にする。
+
+```ts
+import { AnimatedSprite, Assets, type Spritesheet } from "pixi.js";
+
+type TimedSheetData = Spritesheet["data"] & {
+  meta: { animationTiming: Record<string, { durationsMs: number[]; loop: boolean }> };
+};
+
+const key = "character.heavy.run";
+const sheet = await Assets.load<Spritesheet>("/textures/characters.json");
+const timeline = (sheet.data as TimedSheetData).meta.animationTiming[key];
+const sprite = new AnimatedSprite(
+  sheet.animations[key].map((texture, index) => ({
+    texture,
+    time: timeline.durationsMs[index],
+  })),
+);
+sprite.anchor.set(0.5, 1);
+sprite.loop = timeline.loop;
+```
+
+`durationsMs` はフレームと同じ順序で、`loop` がループの有無を示す。各フレームの直接参照キーはアニメーションキーに `.0`、`.1` のような番号を付ける。跳躍の上昇・下降は移動状態に合わせて選べる。再生時間は描画用で、落下やアビリティの効果時間はサーバーの状態を使う。
+
+## 再生成
+
+画像の描画とアトラス化に使うソースは [scripts/build_textures.py](../scripts/build_textures.py)。Pythonに Pillow 13.0.0 を入れ、リポジトリのルートで `python scripts/build_textures.py` を実行する。生成済みのPNGとJSONはリポジトリに含まれるため、通常のクライアントビルドはそのまま実行できる。
 
 [デザイン・グラフィックス・レンダリング](05-graphics.md)

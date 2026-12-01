@@ -1,0 +1,215 @@
+{
+  "frames": {
+    "spawn": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 80,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "goal": {
+      "frame": {
+        "x": 88,
+        "y": 2,
+        "w": 80,
+        "h": 120
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "coin.0": {
+      "frame": {
+        "x": 174,
+        "y": 2,
+        "w": 40,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "coin.1": {
+      "frame": {
+        "x": 220,
+        "y": 2,
+        "w": 40,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "coin.2": {
+      "frame": {
+        "x": 266,
+        "y": 2,
+        "w": 40,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "coin.3": {
+      "frame": {
+        "x": 312,
+        "y": 2,
+        "w": 40,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "shop.open": {
+      "frame": {
+        "x": 358,
+        "y": 2,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "shop.sold_out": {
+      "frame": {
+        "x": 444,
+        "y": 2,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "switch.up": {
+      "frame": {
+        "x": 530,
+        "y": 2,
+        "w": 80,
+        "h": 20
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "switch.down": {
+      "frame": {
+        "x": 616,
+        "y": 2,
+        "w": 80,
+        "h": 20
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "item.jump_boost": {
+      "frame": {
+        "x": 702,
+        "y": 2,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "ability.brace": {
+      "frame": {
+        "x": 756,
+        "y": 2,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "ability.air_dash": {
+      "frame": {
+        "x": 810,
+        "y": 2,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  },
+  "animations": {
+    "coin": [
+      "coin.0",
+      "coin.1",
+      "coin.2",
+      "coin.3"
+    ]
+  },
+  "meta": {
+    "image": "props.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 1024
+    },
+    "scale": "2",
+    "extrude": 2,
+    "animationTiming": {
+      "coin": {
+        "durationsMs": [
+          160,
+          100,
+          90,
+          100
+        ],
+        "loop": true
+      }
+    }
+  }
+}
