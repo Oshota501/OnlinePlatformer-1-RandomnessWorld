@@ -1,0 +1,267 @@
+[
+  {
+    "character": "character.heavy",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 7.4,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "moveDir": 1,
+        "ticks": 90
+      }
+    ],
+    "name": "heavy walks right and stops at a wall",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      },
+      {
+        "h": 3,
+        "w": 2,
+        "x": 8,
+        "y": 12
+      }
+    ],
+    "start": [
+      3,
+      15
+    ]
+  },
+  {
+    "character": "character.light",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 7.78333333333332,
+      "y": 13.0
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "moveDir": 1,
+        "ticks": 1
+      },
+      {
+        "moveDir": 1,
+        "ticks": 40
+      },
+      {
+        "ticks": 30
+      }
+    ],
+    "name": "light jumps onto a ledge",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      },
+      {
+        "h": 0.5,
+        "w": 4,
+        "x": 6,
+        "y": 13
+      }
+    ],
+    "start": [
+      3,
+      15
+    ]
+  },
+  {
+    "character": "character.light",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 7.533333333333332,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "moveDir": 1,
+        "ticks": 1
+      },
+      {
+        "moveDir": 1,
+        "ticks": 10
+      },
+      {
+        "ability": true,
+        "moveDir": 1,
+        "ticks": 1
+      },
+      {
+        "ticks": 50
+      }
+    ],
+    "name": "light air dash",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      3,
+      15
+    ]
+  },
+  {
+    "character": "character.heavy",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 5.0,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "ticks": 2
+      },
+      {
+        "ability": true,
+        "ticks": 1
+      },
+      {
+        "jump": true,
+        "moveDir": 1,
+        "ticks": 60
+      }
+    ],
+    "name": "heavy braces and ignores movement",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      5,
+      15
+    ]
+  },
+  {
+    "character": "character.heavy",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": false,
+      "vx": 0.0,
+      "vy": -5.0,
+      "x": 5.0,
+      "y": 12.616666666666667
+    },
+    "inputs": [
+      {
+        "ticks": 2
+      },
+      {
+        "jump": true,
+        "jumpMultiplier": 1.2,
+        "ticks": 1
+      },
+      {
+        "ticks": 12
+      }
+    ],
+    "name": "boosted jump",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      5,
+      15
+    ]
+  },
+  {
+    "backs": [
+      {
+        "h": 0,
+        "w": 1.2,
+        "x": 9.4,
+        "y": 13.4
+      }
+    ],
+    "character": "character.light",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 10.0,
+      "y": 13.4
+    },
+    "inputs": [
+      {
+        "ticks": 40
+      }
+    ],
+    "name": "light lands on a braced back",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      10,
+      11
+    ]
+  },
+  {
+    "character": "character.light",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": false,
+      "vx": 7.0,
+      "vy": 24.0,
+      "x": 11.166666666666666,
+      "y": 27.199999999999974
+    },
+    "inputs": [
+      {
+        "moveDir": 1,
+        "ticks": 70
+      }
+    ],
+    "name": "falls through a gap",
+    "solids": [
+      {
+        "h": 3,
+        "w": 6,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      3,
+      15
+    ]
+  }
+]

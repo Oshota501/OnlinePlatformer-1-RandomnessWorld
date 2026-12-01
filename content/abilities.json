@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ability.brace",
+    "behaviorId": "brace",
+    "name": "踏ん張り",
+    "description": "地上で2秒間その場に固定され、背中が仲間の足場になる。再使用まで3秒。",
+    "duration": 2,
+    "cooldown": 3,
+    "speed": 0
+  },
+  {
+    "id": "ability.air_dash",
+    "behaviorId": "air_dash",
+    "name": "空中ダッシュ",
+    "description": "空中で1回、向いている方向へ短く水平移動する。着地で回復。",
+    "duration": 0.2,
+    "cooldown": 0,
+    "speed": 15
+  }
+]

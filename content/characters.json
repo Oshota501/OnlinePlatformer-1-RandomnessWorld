@@ -1,0 +1,28 @@
+[
+  {
+    "id": "character.heavy",
+    "name": "大柄タイプ",
+    "description": "足は遅いが、踏ん張って仲間の踏み台になれる。",
+    "width": 1.2,
+    "height": 1.6,
+    "drawWidth": 1.6,
+    "drawHeight": 2.0,
+    "speed": 4.5,
+    "jumpVelocity": 15,
+    "abilityId": "ability.brace",
+    "materialId": "character.heavy"
+  },
+  {
+    "id": "character.light",
+    "name": "軽量タイプ",
+    "description": "足が速く、ジャンプが得意。空中ダッシュで谷を越える。",
+    "width": 0.7,
+    "height": 1.0,
+    "drawWidth": 1.0,
+    "drawHeight": 1.4,
+    "speed": 7,
+    "jumpVelocity": 18,
+    "abilityId": "ability.air_dash",
+    "materialId": "character.light"
+  }
+]

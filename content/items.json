@@ -1,0 +1,10 @@
+[
+  {
+    "id": "item.jump_boost",
+    "behaviorId": "jump_boost",
+    "name": "ジャンプブースト",
+    "description": "Qで待機させると、次の地上ジャンプの初速が20%上がる。",
+    "price": 3,
+    "jumpMultiplier": 1.2
+  }
+]

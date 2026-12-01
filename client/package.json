@@ -7,7 +7,9 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "tsc --noEmit && vite build"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
     "pixi.js": "8.23.0"

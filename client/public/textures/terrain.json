@@ -1,0 +1,72 @@
+{
+  "frames": {
+    "ground.fill": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 80,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "ground.edge": {
+      "frame": {
+        "x": 88,
+        "y": 2,
+        "w": 80,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "platform": {
+      "frame": {
+        "x": 174,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "ledge.warning": {
+      "frame": {
+        "x": 260,
+        "y": 2,
+        "w": 80,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  },
+  "animations": {},
+  "meta": {
+    "image": "terrain.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 1024
+    },
+    "scale": "2",
+    "extrude": 2,
+    "animationTiming": {}
+  }
+}

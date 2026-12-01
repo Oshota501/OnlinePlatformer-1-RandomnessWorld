@@ -12,6 +12,8 @@
 | `GET /api/v1/session` | ゲストセッションCookie | `200`。現在の `roomCode`、`playerId`、`phase`。有効なセッションがなければ `401`。 |
 | `POST /api/v1/session/leave` | ゲストセッションCookie | `204`。参加枠を解放し、セッションと接続を無効化。 |
 | `GET /api/v1/rooms/{roomCode}/ws` | 同じ部屋のゲストセッションCookie | `101`。WebSocketに切り替え。|
+| `GET /api/v1/content` | セッション不要。 | `200`。`protocolVersion`、`contentVersion`、ゲーム設定、キャラクター・アビリティ・アイテムの定義。クライアントは起動時に取得し、予測と表示に使う。 |
+| `GET /api/v1/metrics` | セッション不要。 | `200`。ルーム数、tick数と期限超過数、作成・参加の試行数と拒否数など、個人を特定しない集計値。 |
 
 部屋コードは紛らわしい文字を除いた英数字32種からランダムに8桁。入力時に大文字にそろえる。表示名は前後の空白を除いて1～16文字とし、HTMLのテキストとして表示する。ブラウザー1つにつき有効な参加枠は1つ。別の部屋へ移るには現在の部屋を出る。
 
@@ -34,6 +36,9 @@ HTTPエラーは `{ "code": "ROOM_FULL" }` のような形式で返す。状態�
 | サーバー → クライアント | `game.snapshot` | `stageId`、`tick`、`ackSeq`、参加者の位置・速度・状態、可動要素、取得済みコイン、残高・在庫・所持品。20 Hzで動的状態を送る。 |
 | サーバー → クライアント | `shop.buyResult`、`command.error` | 購入結果は `requestId` と結果コード。ほかの拒否も `code` で判別できるようにする。 |
 | サーバー → クライアント | `run.ended` | `clearedStages` と `reason`（`cleared`／`team_fell`／`aborted`）。 |
+| 双方向 | `session.ping`／`session.pong` | `t`。クライアントが2秒ごとに送り、往復遅延をHUDに表示する。 |
+
+`game.snapshot` の各参加者には、予測の補正に使う物理状態 `body` も含める。サーバーが接続を閉じるときは `command.error`（`code: "CONNECTION_CLOSED"`、`detail` に `replaced by a new connection`・`left`・`room closed` など）を送ってから閉じる。`contentVersion` は `content/` のファイル内容から計算するため、デプロイでコンテンツが変わると古い画面には再読み込みを案内する。
 
 入力の `seq` は同一接続内で両入力メッセージ共通の連番。処理済みの番号や古い `stageId` の入力は破棄する。移動入力の更新が250 ms途切れた場合は、そのプレイヤーの移動を中立に戻す。購入時は、同じ参加者・ステージ・`requestId` の再送に元の結果を返す。同じIDに別の購入内容を指定した場合はエラーとする。
 

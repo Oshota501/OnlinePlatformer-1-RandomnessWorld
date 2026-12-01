@@ -54,7 +54,7 @@ docker build -t randomness-world .
 docker run --rm -p 3000:10000 randomness-world
 ```
 
-ブラウザーで `http://localhost:3000` を開くと、WebGL 2描画とサーバー接続の確認画面が表示される。`http://localhost:3000/healthz` は、配信用の画面が準備できるとHTTP 200を返す。
+ブラウザーで `http://localhost:3000` を開くと、スタート画面が表示される。2つのブラウザー（またはシークレットウィンドウ）で部屋を作成・参加すると、2人で遊べる。`http://localhost:3000/healthz` は、配信用の画面が準備できるとHTTP 200を返す。
 
 ### Node.jsとRustで起動
 
@@ -66,4 +66,50 @@ npm --prefix client run build
 cargo run --locked --manifest-path server/Cargo.toml
 ```
 
-サーバーは既定でポート3000を使い、環境変数 `PORT` で変更できる。Render向けの構成は [render.yaml](render.yaml) と [デプロイ仕様](docs/06-architecture.md#renderへのデプロイ) を参照。
+サーバーは既定でポート3000を使い、環境変数 `PORT` で変更できる。コンテンツ定義は `content/`（`CONTENT_DIR` で変更可）から起動時に読み込んで検証し、不正な定義があればファイル名と行番号を表示して起動を止める。
+
+| 環境変数 | 用途 |
+| --- | --- |
+| `PORT` | 待受ポート（既定 3000） |
+| `CONTENT_DIR` / `STATIC_DIR` | コンテンツ定義（既定 `content`）とフロントエンド成果物（既定 `client/dist`）の場所 |
+| `INSECURE_COOKIES` | 設定するとセッションCookieの `Secure` を外す。`localhost` 以外のHTTPで試すとき用 |
+| `TRUST_FORWARDED_FOR` | 回数制限で `X-Forwarded-For` の送信元IPを使う。Render上（`RENDER` 変数あり）では自動で有効 |
+
+### 開発とテスト
+
+```sh
+# Rust: コンテンツ検証、物理、ステージ生成、ルール、プロトコルのテスト
+cargo test --manifest-path server/Cargo.toml
+# 1 tickの処理時間（2人部屋100室分）
+cargo test --release --manifest-path server/Cargo.toml tick_budget -- --ignored --nocapture
+# TypeScript: Rustと共通の移動テストケース（content/tests/physics-cases.json）
+npm --prefix client test
+# 2ブラウザーのE2E確認（サーバー起動中に実行。Playwrightが必要）
+node client/e2e/two-players.mjs http://localhost:3000 /tmp
+```
+
+物理を意図的に変えたときは `UPDATE_PHYSICS_CASES=1 cargo test --manifest-path server/Cargo.toml shared_physics_cases` で共通テストケースの期待値を更新し、TypeScript側のテストも通ることを確認する。フロントエンドだけを編集するときは、Rustサーバーを起動したまま `npm --prefix client run dev` を使うと、Viteの開発サーバーがAPIとWebSocketをポート3000へ中継する。
+
+### 操作
+
+| 操作 | キー |
+| --- | --- |
+| 左右移動 | A / D または ← / → |
+| ジャンプ | Space |
+| アビリティ（踏ん張り／空中ダッシュ） | Shift |
+| ショップを開く | 範囲内で E |
+| アイテムを待機 | Q |
+| メニュー／閉じる | Esc |
+| 当たり判定の表示（開発用） | F3 |
+
+### コード構成
+
+| パス | 内容 |
+| --- | --- |
+| `content/` | マップ要素・配置のCSV、キャラクター・アビリティ・アイテム・ゲーム設定のJSON、共通の移動テストケース |
+| `server/src/content.rs` | 型付きレジストリ `Registry<T>`、登録済み挙動、CSV／JSONの読込と検証 |
+| `server/src/stage.rs` | シードによるステージ生成、配置の検査、到達可能性の検査と固定配置への切替 |
+| `server/src/physics.rs`・`game.rs` | 移動・衝突、挑戦の進行（コイン、ショップ、ゴール、落下・復帰） |
+| `server/src/room.rs`・`api.rs` | ルームのタスク（60 Hz更新・20 Hz配信・再接続）、HTTP API、ゲストセッション、回数制限、WebSocket |
+| `client/src/game/` | 移動予測（`physics.ts`）、補間とHUD・ショップ（`session.ts`）、PixiJS描画（`renderer.ts`）、テクスチャアトラスの読込とアニメーション（`atlas.ts`）。アトラスが読めない場合は単色で描画する |
+| `client/src/main.ts` | 画面遷移とロビー・結果画面 |Render向けの構成は [render.yaml](render.yaml) と [デプロイ仕様](docs/06-architecture.md#renderへのデプロイ) を参照。
