@@ -38,6 +38,8 @@
 4. [API・通信プロトコル](docs/04-api.md)
 5. [デザイン・グラフィックス・レンダリング](docs/05-graphics.md)
 6. [アーキテクチャ](docs/06-architecture.md)
+7. [試作に含めるゲーム要素](docs/07-game-elements.md)
+8. [テクスチャ・画像の制作一覧](docs/08-texture-assets.md)
 
 ## 開発環境
 
