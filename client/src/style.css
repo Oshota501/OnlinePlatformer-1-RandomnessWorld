@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light;
+  color: #26313a;
+  background: #fafaf7;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 36rem;
+  margin: 4rem auto;
+  padding-inline: 1.25rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+}
+
+dd {
+  margin: 0;
+}
+
+canvas {
+  max-width: 100%;
+  border: 1px solid #71818d;
+}

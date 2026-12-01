@@ -38,3 +38,30 @@
 4. [API・通信プロトコル](docs/04-api.md)
 5. [デザイン・グラフィックス・レンダリング](docs/05-graphics.md)
 6. [アーキテクチャ](docs/06-architecture.md)
+
+## 開発環境
+
+[開発TODO](TODO.md)
+
+### Dockerで起動
+
+BuildKit対応のDockerを使用し、リポジトリのルートで実行する。
+
+```sh
+docker build -t randomness-world .
+docker run --rm -p 3000:10000 randomness-world
+```
+
+ブラウザーで `http://localhost:3000` を開くと、WebGL 2描画とサーバー接続の確認画面が表示される。`http://localhost:3000/healthz` は、配信用の画面が準備できるとHTTP 200を返す。
+
+### Node.jsとRustで起動
+
+Node.js 24とRust 1.93以上が使える環境では、リポジトリのルートで次を実行する。
+
+```sh
+npm --prefix client ci
+npm --prefix client run build
+cargo run --locked --manifest-path server/Cargo.toml
+```
+
+サーバーは既定でポート3000を使い、環境変数 `PORT` で変更できる。Render向けの構成は [render.yaml](render.yaml) と [デプロイ仕様](docs/06-architecture.md#renderへのデプロイ) を参照。
