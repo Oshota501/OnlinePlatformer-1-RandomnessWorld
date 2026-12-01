@@ -4,8 +4,9 @@
 
 ## HTTP
 
-| メソッド・パス | 主なリクエスト | 成功時の応答 |
+| メソッド・パス | 主なリクエスト | 応答 |
 | --- | --- | --- |
+| `GET /healthz` | セッション不要。Renderのヘルスチェックからも呼び出す。 | コンテンツと静的ファイルの準備ができたら `200`。未準備なら `503`。 |
 | `POST /api/v1/rooms` | `displayName` | `201`。ルーム作成、ゲストセッションの発行、`roomCode` と `playerId` の返却。 |
 | `POST /api/v1/rooms/{roomCode}/join` | `displayName` | `200`。ロビーに参加し、ルーム作成と同じ形式でセッションを発行。 |
 | `GET /api/v1/session` | ゲストセッションCookie | `200`。現在の `roomCode`、`playerId`、`phase`。有効なセッションがなければ `401`。 |

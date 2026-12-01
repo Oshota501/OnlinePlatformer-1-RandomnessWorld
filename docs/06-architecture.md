@@ -36,6 +36,16 @@ flowchart LR
 
 試作のルーム、セッション、結果は1サーバープロセスのメモリーで持つ。空室と期限切れのセッションを回収する。切断期限で中断した結果は、復帰した参加者が確認できるよう最低2分保持する。再起動時には進行中の部屋が失われる。複数サーバーへ拡張する場合は、部屋コードから部屋を担当するインスタンスへ接続を振り分ける。
 
+## Renderへのデプロイ
+
+GitHubの `main` をデプロイ元とし、Render Web Serviceを1インスタンスで運用する。RenderはRustをネイティブで実行できる。公開時は、Viteのビルドに使うNode.jsとRustのバージョンを固定しやすいよう、マルチステージのDockerfileでビルドする。実行用イメージにはRustのリリースバイナリ、Viteのビルド成果物、検証済みのコンテンツ定義を同梱する。
+
+- AxumはRenderが設定する `PORT` を読み取り、`0.0.0.0:$PORT` で待ち受ける。同じ公開URLで静的ファイルとHTTP APIをHTTPSで提供し、WebSocketの接続にはWSSを使う。
+- RenderのHTTPヘルスチェックを `/healthz` に設定する。デプロイ後にトップ画面の表示、2つのブラウザー間での入室・WSS接続、および同一インスタンス稼働中の再接続を確認する。
+- デプロイやメンテナンスでインスタンスが入れ替わると、WebSocketが切れ、メモリー上の部屋と挑戦状態は失われる。部屋を復元できない場合は、その旨を表示してスタート画面へ案内する。
+
+[Render Web Services](https://render.com/docs/web-services) · [Docker](https://render.com/docs/docker) · [WebSocket](https://render.com/docs/websocket) · [ヘルスチェック](https://render.com/docs/health-checks)
+
 ## 試作の確認項目
 
 - 同時ゴールでスコアが1だけ増え、2面クリア後に全員落下した場合の結果が2になる。
