@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::{
-    content::{Content, ElementKind, Template},
-    physics::{AbilityKind, Rect, Stats},
+    content::{Content, ElementKind, RANDOM_ITEM, Template},
+    physics::{AbilityKind, Conveyor, Rect, Spring, Stats},
     rng::{SplitMix64, fnv1a, mix},
 };
 
@@ -54,22 +54,63 @@ pub struct SwitchDef {
     pub latch: bool,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PlatformKind {
+    /// Moves to its end while a switch is held (or latched), then returns.
+    Signal,
+    /// Shuttles between its start and end all the time.
+    Loop,
+    /// Stays put; gives way `delay` seconds after someone stands on it.
+    Crumble,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformDef {
     pub id: String,
     #[serde(flatten)]
     pub rect: Rect,
+    pub kind: PlatformKind,
     pub dx: f64,
     pub dy: f64,
     pub speed: f64,
+    /// Crumble: seconds before it gives way and before it returns.
+    pub delay: f64,
+    pub respawn: f64,
     pub material: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HazardDef {
+    pub id: String,
+    #[serde(flatten)]
+    pub rect: Rect,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpringDef {
+    pub id: String,
+    #[serde(flatten)]
+    pub spring: Spring,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConveyorDef {
+    pub id: String,
+    #[serde(flatten)]
+    pub conveyor: Conveyor,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct StageLayout {
     pub template_id: String,
+    /// Visual theme (background and terrain colors) chosen for this stage.
+    pub theme: String,
     /// True when generation failed and the verified fixed layout is used.
     pub fixed: bool,
     pub attempts: u32,
@@ -83,11 +124,23 @@ pub struct StageLayout {
     pub shops: Vec<ShopDef>,
     pub switches: Vec<SwitchDef>,
     pub platforms: Vec<PlatformDef>,
+    pub hazards: Vec<HazardDef>,
+    pub springs: Vec<SpringDef>,
+    /// Conveyor tops. Their bodies are also listed in `solids`.
+    pub conveyors: Vec<ConveyorDef>,
 }
 
 impl StageLayout {
     pub fn solid_rects(&self) -> Vec<Rect> {
         self.solids.iter().map(|s| s.rect).collect()
+    }
+
+    pub fn spring_list(&self) -> Vec<Spring> {
+        self.springs.iter().map(|s| s.spring).collect()
+    }
+
+    pub fn conveyor_list(&self) -> Vec<Conveyor> {
+        self.conveyors.iter().map(|c| c.conveyor).collect()
     }
 }
 
@@ -133,6 +186,7 @@ pub fn build_layout(
 
     let mut layout = StageLayout {
         template_id: template.id.clone(),
+        theme: game.themes[0].clone(),
         fixed: rng.is_none(),
         attempts: 0,
         width: game.stage_width,
@@ -145,6 +199,9 @@ pub fn build_layout(
         shops: Vec::new(),
         switches: Vec::new(),
         platforms: Vec::new(),
+        hazards: Vec::new(),
+        springs: Vec::new(),
+        conveyors: Vec::new(),
     };
 
     for p in &template.placements {
@@ -188,12 +245,59 @@ pub fn build_layout(
                 item_id,
                 price,
                 stock,
-            } => layout.shops.push(ShopDef {
+            } => {
+                let item_id = if item_id == RANDOM_ITEM {
+                    // Fixed layouts always offer the first item.
+                    let ids: Vec<&String> = content.items.iter().map(|(id, _)| id).collect();
+                    let pick = rng.as_deref_mut().map_or(0, |rng| rng.below(ids.len()));
+                    ids[pick].clone()
+                } else {
+                    item_id
+                };
+                let price = if price == 0 {
+                    content.items.get(&item_id).map_or(0, |i| i.price)
+                } else {
+                    price
+                };
+                layout.shops.push(ShopDef {
+                    id: p.instance_id.clone(),
+                    rect,
+                    item_id,
+                    price,
+                    stock,
+                })
+            }
+            ElementKind::Hazard => layout.hazards.push(HazardDef {
                 id: p.instance_id.clone(),
                 rect,
-                item_id,
-                price,
-                stock,
+            }),
+            ElementKind::Spring { power } => layout.springs.push(SpringDef {
+                id: p.instance_id.clone(),
+                spring: Spring { rect, power },
+            }),
+            ElementKind::Conveyor { speed } => {
+                layout.solids.push(SolidDef {
+                    rect,
+                    material: p.material_id.clone(),
+                });
+                layout.conveyors.push(ConveyorDef {
+                    id: p.instance_id.clone(),
+                    conveyor: Conveyor {
+                        rect: Rect::new(rect.x, rect.y, rect.w, 0.0),
+                        speed,
+                    },
+                });
+            }
+            ElementKind::Crumble { delay, respawn } => layout.platforms.push(PlatformDef {
+                id: p.instance_id.clone(),
+                rect,
+                kind: PlatformKind::Crumble,
+                dx: 0.0,
+                dy: 0.0,
+                speed: 1.0,
+                delay,
+                respawn,
+                material: p.material_id.clone(),
             }),
             ElementKind::Switch { latch } => layout.switches.push(SwitchDef {
                 id: p.instance_id.clone(),
@@ -201,7 +305,13 @@ pub fn build_layout(
                 target: p.target.clone().unwrap_or_default(),
                 latch,
             }),
-            ElementKind::MovingPlatform { dx, dy, speed } => {
+            ElementKind::MovingPlatform { dx, dy, speed }
+            | ElementKind::LoopPlatform { dx, dy, speed } => {
+                let kind = if behavior.id == "move_loop" {
+                    PlatformKind::Loop
+                } else {
+                    PlatformKind::Signal
+                };
                 let end = Rect::new(rect.x + dx, rect.y + dy, rect.w, rect.h);
                 if end.left() < 0.0
                     || end.right() > game.stage_width
@@ -213,9 +323,12 @@ pub fn build_layout(
                 layout.platforms.push(PlatformDef {
                     id: p.instance_id.clone(),
                     rect,
+                    kind,
                     dx,
                     dy,
                     speed,
+                    delay: 0.0,
+                    respawn: 0.0,
                     material: p.material_id.clone(),
                 })
             }
@@ -239,6 +352,11 @@ fn validate_layout(layout: &StageLayout) -> Result<(), String> {
         if solids.iter().any(|s| s.overlaps(&body)) {
             return Err(format!("spawn {i} overlaps the terrain"));
         }
+        if layout.hazards.iter().any(|h| h.rect.overlaps(&body))
+            || layout.springs.iter().any(|s| s.spring.rect.overlaps(&body))
+        {
+            return Err(format!("spawn {i} touches a hazard or spring"));
+        }
         if !rests_on(layout, x - 0.1, x + 0.1, *y) {
             return Err(format!("spawn {i} is not on the ground"));
         }
@@ -261,8 +379,25 @@ fn validate_layout(layout: &StageLayout) -> Result<(), String> {
             return Err(format!("shop `{}` is inside the terrain", shop.id));
         }
     }
+    let goal_area = layout.goal.expand(0.5);
+    if layout.hazards.iter().any(|h| h.rect.overlaps(&goal_area)) {
+        return Err("goal touches a hazard".into());
+    }
+    for coin in &layout.coins {
+        if layout
+            .hazards
+            .iter()
+            .any(|h| h.rect.overlaps(&coin.rect.expand(0.3)))
+        {
+            return Err(format!("coin `{}` sits on a hazard", coin.id));
+        }
+    }
     for switch in &layout.switches {
-        if !layout.platforms.iter().any(|p| p.id == switch.target) {
+        if !layout
+            .platforms
+            .iter()
+            .any(|p| p.id == switch.target && p.kind == PlatformKind::Signal)
+        {
             return Err(format!("switch `{}` has no target platform", switch.id));
         }
     }
@@ -286,6 +421,8 @@ struct Surface {
     x2: f64,
     y: f64,
     kind: SurfaceKind,
+    /// Launch speed of a spring standing on this surface (0 = none).
+    launch: f64,
 }
 
 impl Surface {
@@ -294,70 +431,135 @@ impl Surface {
     }
 }
 
+/// Removes the x ranges `cuts` from `segments`, keeping pieces wider than 0.3.
+fn cut_segments(
+    segments: Vec<(f64, f64)>,
+    cuts: impl Iterator<Item = (f64, f64)>,
+) -> Vec<(f64, f64)> {
+    let mut segments = segments;
+    for (cl, cr) in cuts {
+        segments = segments
+            .into_iter()
+            .flat_map(|(a, b)| {
+                if cr <= a || cl >= b {
+                    return vec![(a, b)];
+                }
+                let mut parts = Vec::new();
+                if cl > a {
+                    parts.push((a, cl.min(b)));
+                }
+                if cr < b {
+                    parts.push((cr.max(a), b));
+                }
+                parts
+            })
+            .filter(|(a, b)| b - a > 0.3)
+            .collect();
+    }
+    segments
+}
+
 fn surfaces(layout: &StageLayout) -> Vec<Surface> {
     let mut out = Vec::new();
     for (i, s) in layout.solids.iter().enumerate() {
         let top = s.rect.top();
-        let mut segments = vec![(s.rect.left(), s.rect.right())];
-        for (j, other) in layout.solids.iter().enumerate() {
-            if i == j || !(other.rect.top() < top - 1e-6 && other.rect.bottom() > top - 1e-6) {
-                continue;
-            }
-            let (cl, cr) = (other.rect.left(), other.rect.right());
-            segments = segments
-                .into_iter()
-                .flat_map(|(a, b)| {
-                    let mut parts = Vec::new();
-                    if cl > a {
-                        parts.push((a, cl.min(b)));
-                    }
-                    if cr < b {
-                        parts.push((cr.max(a), b));
-                    }
-                    parts
-                })
-                .filter(|(a, b)| b - a > 0.3)
-                .collect();
-        }
+        let covering = layout
+            .solids
+            .iter()
+            .enumerate()
+            .filter(|(j, other)| {
+                *j != i && other.rect.top() < top - 1e-6 && other.rect.bottom() > top - 1e-6
+            })
+            .map(|(_, o)| (o.rect.left(), o.rect.right()));
+        // Hazards resting on this top make that part unsafe to stand on.
+        let hazards = layout
+            .hazards
+            .iter()
+            .filter(|h| h.rect.top() < top + 1e-6 && h.rect.bottom() > top - 0.5)
+            .map(|h| (h.rect.left() - 0.3, h.rect.right() + 0.3));
+        let segments = cut_segments(
+            vec![(s.rect.left(), s.rect.right())],
+            covering.chain(hazards),
+        );
         for (x1, x2) in segments {
+            let launch = layout
+                .springs
+                .iter()
+                .filter(|sp| {
+                    let r = sp.spring.rect;
+                    (r.bottom() - top).abs() < 0.01 && r.left() < x2 && r.right() > x1
+                })
+                .map(|sp| sp.spring.power)
+                .fold(0.0, f64::max);
             out.push(Surface {
                 x1,
                 x2,
                 y: top,
                 kind: SurfaceKind::Static,
+                launch,
             });
         }
     }
     for (i, p) in layout.platforms.iter().enumerate() {
+        if p.kind == PlatformKind::Crumble {
+            // Stable long enough to jump from.
+            out.push(Surface {
+                x1: p.rect.left(),
+                x2: p.rect.right(),
+                y: p.rect.top(),
+                kind: SurfaceKind::Static,
+                launch: 0.0,
+            });
+            continue;
+        }
         out.push(Surface {
             x1: p.rect.left(),
             x2: p.rect.right(),
             y: p.rect.top(),
             kind: SurfaceKind::PlatformStart(i),
+            launch: 0.0,
         });
         out.push(Surface {
             x1: p.rect.left() + p.dx,
             x2: p.rect.right() + p.dx,
             y: p.rect.top() + p.dy,
             kind: SurfaceKind::PlatformEnd(i),
+            launch: 0.0,
         });
     }
     out
 }
 
+/// Rough jump envelope of a character: launch speed, the extra height and
+/// horizontal distance its air ability adds.
 fn can_jump(from: &Surface, to: &Surface, stats: &Stats, gravity: f64, launch_bonus: f64) -> bool {
-    let v = stats.jump_velocity;
-    let max_height = v * v / (2.0 * gravity);
+    let v = stats.jump_velocity.max(from.launch);
+    // A second launch in the air (double jump, or jumping off one's own scaffold).
+    let second = match stats.ability {
+        AbilityKind::DoubleJump { velocity } => velocity,
+        AbilityKind::Scaffold { .. } => stats.jump_velocity,
+        _ => 0.0,
+    };
+    let effective = (v * v + second * second).sqrt();
+    let max_height = effective * effective / (2.0 * gravity);
     let rise = (from.y - launch_bonus) - to.y;
     if rise > max_height * HEIGHT_MARGIN {
         return false;
     }
-    let time = v / gravity + (2.0 * (max_height - rise).max(0.0) / gravity).sqrt();
-    let dash = match stats.ability {
+    let mut time = effective / gravity + (2.0 * (max_height - rise).max(0.0) / gravity).sqrt();
+    let extra = match stats.ability {
         AbilityKind::AirDash { duration, speed } => duration * speed,
-        AbilityKind::Brace { .. } => 0.0,
+        AbilityKind::Glide {
+            duration, speed, ..
+        } => {
+            // Gliding replaces part of the normal flight with faster, flatter travel.
+            let glide = duration.min(time);
+            time -= glide * 0.5;
+            glide * speed
+        }
+        _ => 0.0,
     };
-    let reach = (stats.speed * time + dash) * DISTANCE_MARGIN;
+    let reach = (stats.speed * time + extra) * DISTANCE_MARGIN;
     let gap = (to.x1 - from.x2).max(from.x1 - to.x2).max(0.0);
     gap <= reach
 }
@@ -386,20 +588,21 @@ pub fn goal_reachable(layout: &StageLayout, team: &[Stats], gravity: f64) -> boo
                 .platforms
                 .iter()
                 .map(|p| {
-                    layout.switches.iter().any(|sw| {
-                        sw.target == p.id
-                            && (0..team.len()).any(|d| {
-                                (sw.latch || d != c)
-                                    && surfaces.iter().enumerate().any(|(i, s)| {
-                                        reached[d][i]
-                                            && s.holds(
-                                                sw.rect.left(),
-                                                sw.rect.right(),
-                                                sw.rect.bottom(),
-                                            )
-                                    })
-                            })
-                    })
+                    p.kind != PlatformKind::Signal
+                        || layout.switches.iter().any(|sw| {
+                            sw.target == p.id
+                                && (0..team.len()).any(|d| {
+                                    (sw.latch || d != c)
+                                        && surfaces.iter().enumerate().any(|(i, s)| {
+                                            reached[d][i]
+                                                && s.holds(
+                                                    sw.rect.left(),
+                                                    sw.rect.right(),
+                                                    sw.rect.bottom(),
+                                                )
+                                        })
+                                })
+                        })
                 })
                 .collect();
             // Height a braced teammate adds on each surface.
@@ -409,7 +612,7 @@ pub fn goal_reachable(layout: &StageLayout, team: &[Stats], gravity: f64) -> boo
                         .filter(|&d| d != c && reached[d][i])
                         .filter_map(|d| match team[d].ability {
                             AbilityKind::Brace { .. } => Some(team[d].height),
-                            AbilityKind::AirDash { .. } => None,
+                            _ => None,
                         })
                         .filter(|h| {
                             let v = team[c].jump_velocity;
@@ -531,6 +734,10 @@ pub fn generate_stage(
     let team = team_stats(content, composition);
     let template = content.template(template_id)?;
     let attempts = content.game.max_generation_attempts;
+    let themes = &content.game.themes;
+    let theme = themes[SplitMix64::new(mix(&[seed, u64::from(stage_index), fnv1a(b"theme")]))
+        .below(themes.len())]
+    .clone();
     for attempt in 0..attempts {
         let mut rng = SplitMix64::new(mix(&[
             seed,
@@ -543,6 +750,7 @@ pub fn generate_stage(
             && goal_reachable(&layout, &team, content.game.gravity)
         {
             layout.attempts = attempt + 1;
+            layout.theme = theme;
             return Some(layout);
         }
     }
@@ -554,6 +762,7 @@ pub fn generate_stage(
         {
             layout.fixed = true;
             layout.attempts = attempts;
+            layout.theme = theme;
             return Some(layout);
         }
     }
@@ -655,5 +864,117 @@ mod tests {
             .solids
             .retain(|s| s.rect.left() == 0.0 || s.rect.left() == 27.0);
         assert!(!goal_reachable(&layout, &team, c.game.gravity));
+    }
+
+    fn all_pairs(c: &Content) -> Vec<Vec<String>> {
+        let ids: Vec<String> = c.characters.iter().map(|(id, _)| id.clone()).collect();
+        let mut pairs = Vec::new();
+        for (i, a) in ids.iter().enumerate() {
+            for b in &ids[i + 1..] {
+                pairs.push(vec![a.clone(), b.clone()]);
+            }
+        }
+        pairs
+    }
+
+    #[test]
+    fn every_character_pair_gets_a_varied_run() {
+        let c = content();
+        for pair in all_pairs(&c) {
+            let team = team_stats(&c, &pair);
+            let solvable: Vec<&str> = c
+                .templates
+                .iter()
+                .filter(|t| {
+                    build_layout(&c, t, None)
+                        .map(|l| goal_reachable(&l, &team, c.game.gravity))
+                        .unwrap_or(false)
+                })
+                .map(|t| t.id.as_str())
+                .collect();
+            assert!(
+                solvable.len() >= c.game.stages_per_run as usize,
+                "{pair:?} can only play {solvable:?}"
+            );
+            for seed in 0..5 {
+                let ids = choose_templates(&c, seed, &pair, 3);
+                for (i, id) in ids.iter().enumerate() {
+                    let layout = generate_stage(&c, seed, i as u32, id, &pair).unwrap();
+                    assert!(goal_reachable(&layout, &team, c.game.gravity));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn new_stage_templates_use_new_elements() {
+        let c = content();
+        let get = |id: &str| build_layout(&c, c.template(id).unwrap(), None).unwrap();
+        assert!(!get("springs").springs.is_empty());
+        assert!(!get("spikes").hazards.is_empty());
+        let factory = get("factory");
+        assert_eq!(factory.conveyors.len(), 2);
+        assert!(
+            factory
+                .platforms
+                .iter()
+                .any(|p| p.kind == PlatformKind::Loop)
+        );
+        assert!(
+            get("crumble")
+                .platforms
+                .iter()
+                .all(|p| p.kind == PlatformKind::Crumble)
+        );
+        assert_eq!(get("ferry").platforms.len(), 2);
+    }
+
+    #[test]
+    fn hazards_cut_standable_ground_and_springs_lift() {
+        let c = content();
+        let spikes = build_layout(&c, c.template("spikes").unwrap(), None).unwrap();
+        let floor = surfaces(&spikes);
+        for h in &spikes.hazards {
+            let mid = h.rect.x + h.rect.w / 2.0;
+            assert!(
+                !floor.iter().any(|s| s.kind == SurfaceKind::Static
+                    && (s.y - h.rect.bottom()).abs() < 0.01
+                    && s.x1 < mid
+                    && s.x2 > mid),
+                "{} should not be standable",
+                h.id
+            );
+        }
+        // Without its spring, the first cliff of `springs` is out of reach
+        // for a team that has no brace.
+        let team = team_stats(
+            &c,
+            &[
+                "character.bouncer".to_string(),
+                "character.glider".to_string(),
+            ],
+        );
+        let mut springs = build_layout(&c, c.template("springs").unwrap(), None).unwrap();
+        assert!(goal_reachable(&springs, &team, c.game.gravity));
+        springs.springs.clear();
+        assert!(!goal_reachable(&springs, &team, c.game.gravity));
+    }
+
+    #[test]
+    fn random_shops_and_themes_vary_by_seed() {
+        let c = content();
+        let comp = composition();
+        let mut items = std::collections::HashSet::new();
+        let mut themes = std::collections::HashSet::new();
+        for seed in 0..40 {
+            let layout = generate_stage(&c, seed, 0, "steps", &comp).unwrap();
+            for shop in &layout.shops {
+                assert_eq!(shop.price, c.items.get(&shop.item_id).unwrap().price);
+                items.insert(shop.item_id.clone());
+            }
+            themes.insert(layout.theme.clone());
+        }
+        assert!(items.len() >= 4, "{items:?}");
+        assert!(themes.len() >= 4, "{themes:?}");
     }
 }

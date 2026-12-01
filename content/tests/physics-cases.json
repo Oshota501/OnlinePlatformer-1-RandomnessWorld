@@ -263,5 +263,290 @@
       3,
       15
     ]
+  },
+  {
+    "character": "character.bouncer",
+    "expect": {
+      "dashAvailable": false,
+      "grounded": false,
+      "vx": 0.0,
+      "vy": 12.0,
+      "x": 4.0,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "ticks": 1
+      },
+      {
+        "ticks": 14
+      },
+      {
+        "jump": true,
+        "ticks": 10
+      }
+    ],
+    "name": "bouncer double jumps with the jump key",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      4,
+      15
+    ]
+  },
+  {
+    "character": "character.bouncer",
+    "expect": {
+      "dashAvailable": false,
+      "grounded": false,
+      "vx": 5.5,
+      "vy": 9.0,
+      "x": 6.016666666666669,
+      "y": 14.450000000000001
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "moveDir": 1,
+        "ticks": 10
+      },
+      {
+        "ability": true,
+        "moveDir": 1,
+        "ticks": 12
+      }
+    ],
+    "name": "bouncer double jumps with the ability key while moving",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      4,
+      15
+    ]
+  },
+  {
+    "character": "character.glider",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 11.06666666666666,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "moveDir": 1,
+        "ticks": 12
+      },
+      {
+        "ability": true,
+        "ticks": 50
+      }
+    ],
+    "name": "glider glides across",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      4,
+      15
+    ]
+  },
+  {
+    "character": "character.builder",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 4.0,
+      "y": 13.483333333333333
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "ticks": 14
+      },
+      {
+        "ability": true,
+        "ticks": 60
+      }
+    ],
+    "name": "builder lands on its own scaffold",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      4,
+      15
+    ]
+  },
+  {
+    "character": "character.builder",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 0.0,
+      "vy": 0.0,
+      "x": 4.0,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "jump": true,
+        "ticks": 14
+      },
+      {
+        "ability": true,
+        "ticks": 250
+      }
+    ],
+    "name": "builder scaffold expires",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      4,
+      15
+    ]
+  },
+  {
+    "character": "character.heavy",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": false,
+      "vx": 0.0,
+      "vy": -5.0,
+      "x": 3.75,
+      "y": 10.566666666666666
+    },
+    "inputs": [
+      {
+        "ticks": 20
+      }
+    ],
+    "name": "spring launches heavy",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "springs": [
+      {
+        "h": 0.4,
+        "power": 24,
+        "w": 1.5,
+        "x": 3,
+        "y": 14.6
+      }
+    ],
+    "start": [
+      3.75,
+      15
+    ]
+  },
+  {
+    "character": "character.light",
+    "conveyors": [
+      {
+        "h": 0,
+        "speed": -2.5,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "expect": {
+      "dashAvailable": true,
+      "grounded": true,
+      "vx": 4.5,
+      "vy": 0.0,
+      "x": 13.04166666666664,
+      "y": 15.0
+    },
+    "inputs": [
+      {
+        "moveDir": 1,
+        "ticks": 40
+      }
+    ],
+    "name": "conveyor carries light against its run",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      10,
+      15
+    ]
+  },
+  {
+    "character": "character.heavy",
+    "expect": {
+      "dashAvailable": true,
+      "grounded": false,
+      "vx": 6.3,
+      "vy": 5.0,
+      "x": 9.250000000000021,
+      "y": 12.000000000000028
+    },
+    "inputs": [
+      {
+        "fallSpeedCap": 5,
+        "moveDir": 1,
+        "speedMultiplier": 1.4,
+        "ticks": 50
+      }
+    ],
+    "name": "speed shoes and feather",
+    "solids": [
+      {
+        "h": 3,
+        "w": 32,
+        "x": 0,
+        "y": 15
+      }
+    ],
+    "start": [
+      4,
+      8
+    ]
   }
 ]

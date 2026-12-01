@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::rng::fnv1a;
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContentError {
@@ -116,7 +116,10 @@ pub struct GameConfig {
     pub transition_time: f64,
     pub shop_range: f64,
     pub max_generation_attempts: u32,
-    pub required_composition: Vec<String>,
+    /// Players per room. Each player picks a different character.
+    pub team_size: usize,
+    /// Visual themes a stage can be drawn with (picked per stage from the seed).
+    pub themes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,6 +136,8 @@ pub struct CharacterDef {
     pub jump_velocity: f64,
     pub ability_id: String,
     pub material_id: String,
+    /// Lobby swatch and flat-color fallback (`#rrggbb`).
+    pub color: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,6 +150,12 @@ pub struct AbilityDef {
     pub duration: f64,
     pub cooldown: f64,
     pub speed: f64,
+    /// `glide`: maximum falling speed while gliding.
+    #[serde(default)]
+    pub fall_speed: f64,
+    /// `scaffold`: width of the platform in tiles.
+    #[serde(default)]
+    pub platform_width: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -155,7 +166,42 @@ pub struct ItemDef {
     pub name: String,
     pub description: String,
     pub price: u32,
+    /// `jump_boost`: initial jump speed multiplier.
+    #[serde(default)]
     pub jump_multiplier: f64,
+    /// Effect length in seconds for items used with Q.
+    #[serde(default)]
+    pub duration: f64,
+    /// `speed_boost`: running speed multiplier.
+    #[serde(default)]
+    pub speed_multiplier: f64,
+    /// `slow_fall`: maximum falling speed.
+    #[serde(default)]
+    pub fall_speed_cap: f64,
+    /// `coin_magnet`: extra coin pickup range in tiles.
+    #[serde(default)]
+    pub magnet_range: f64,
+}
+
+/// How the Q key treats an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemUse {
+    /// Q toggles "armed"; the item is consumed by its trigger (jump boost).
+    Arm,
+    /// Q consumes the item at once and starts a timed effect.
+    Activate,
+    /// No key: the item works while carried and is consumed when it triggers.
+    Passive,
+}
+
+impl ItemDef {
+    pub fn usage(&self) -> ItemUse {
+        match self.behavior_id.as_str() {
+            "jump_boost" => ItemUse::Arm,
+            "rescue" => ItemUse::Passive,
+            _ => ItemUse::Activate,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,6 +306,27 @@ pub enum ElementKind {
         latch: bool,
     },
     MovingPlatform {
+        dx: f64,
+        dy: f64,
+        speed: f64,
+    },
+    /// Touching it knocks the character out like a fall.
+    Hazard,
+    /// Launches a character standing on it upward.
+    Spring {
+        power: f64,
+    },
+    /// One-way platform that gives way after being stood on, then returns.
+    Crumble {
+        delay: f64,
+        respawn: f64,
+    },
+    /// Solid ground that carries characters standing on it sideways.
+    Conveyor {
+        speed: f64,
+    },
+    /// One-way platform that shuttles back and forth without a switch.
+    LoopPlatform {
         dx: f64,
         dy: f64,
         speed: f64,
@@ -370,29 +437,7 @@ pub static MAP_BEHAVIORS: &[MapBehavior] = &[
     MapBehavior {
         id: "move_on_signal",
         collision_kind: CollisionKind::OneWay,
-        params: &[
-            ParamSpec {
-                name: "dx",
-                kind: ParamKind::Number {
-                    min: -32.0,
-                    max: 32.0,
-                },
-            },
-            ParamSpec {
-                name: "dy",
-                kind: ParamKind::Number {
-                    min: -18.0,
-                    max: 18.0,
-                },
-            },
-            ParamSpec {
-                name: "speed",
-                kind: ParamKind::Number {
-                    min: 0.5,
-                    max: 20.0,
-                },
-            },
-        ],
+        params: MOVE_PARAMS,
         emits: &[],
         accepts: &["pressed"],
         build: |p| ElementKind::MovingPlatform {
@@ -401,10 +446,117 @@ pub static MAP_BEHAVIORS: &[MapBehavior] = &[
             speed: num(p, "speed"),
         },
     },
+    MapBehavior {
+        id: "hazard",
+        collision_kind: CollisionKind::Trigger,
+        params: &[],
+        emits: &[],
+        accepts: &[],
+        build: |_| ElementKind::Hazard,
+    },
+    MapBehavior {
+        id: "bounce_pad",
+        collision_kind: CollisionKind::Trigger,
+        params: &[ParamSpec {
+            name: "power",
+            kind: ParamKind::Number {
+                min: 5.0,
+                max: 40.0,
+            },
+        }],
+        emits: &[],
+        accepts: &[],
+        build: |p| ElementKind::Spring {
+            power: num(p, "power"),
+        },
+    },
+    MapBehavior {
+        id: "crumble_platform",
+        collision_kind: CollisionKind::OneWay,
+        params: &[
+            ParamSpec {
+                name: "delay",
+                kind: ParamKind::Number { min: 0.1, max: 5.0 },
+            },
+            ParamSpec {
+                name: "respawn",
+                kind: ParamKind::Number {
+                    min: 0.5,
+                    max: 30.0,
+                },
+            },
+        ],
+        emits: &[],
+        accepts: &[],
+        build: |p| ElementKind::Crumble {
+            delay: num(p, "delay"),
+            respawn: num(p, "respawn"),
+        },
+    },
+    MapBehavior {
+        id: "conveyor",
+        collision_kind: CollisionKind::Solid,
+        params: &[ParamSpec {
+            name: "speed",
+            kind: ParamKind::Number {
+                min: -10.0,
+                max: 10.0,
+            },
+        }],
+        emits: &[],
+        accepts: &[],
+        build: |p| ElementKind::Conveyor {
+            speed: num(p, "speed"),
+        },
+    },
+    MapBehavior {
+        id: "move_loop",
+        collision_kind: CollisionKind::OneWay,
+        params: MOVE_PARAMS,
+        emits: &[],
+        accepts: &[],
+        build: |p| ElementKind::LoopPlatform {
+            dx: num(p, "dx"),
+            dy: num(p, "dy"),
+            speed: num(p, "speed"),
+        },
+    },
 ];
 
-pub const ABILITY_BEHAVIORS: &[&str] = &["brace", "air_dash"];
-pub const ITEM_BEHAVIORS: &[&str] = &["jump_boost"];
+const MOVE_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        name: "dx",
+        kind: ParamKind::Number {
+            min: -32.0,
+            max: 32.0,
+        },
+    },
+    ParamSpec {
+        name: "dy",
+        kind: ParamKind::Number {
+            min: -18.0,
+            max: 18.0,
+        },
+    },
+    ParamSpec {
+        name: "speed",
+        kind: ParamKind::Number {
+            min: 0.5,
+            max: 20.0,
+        },
+    },
+];
+
+pub const ABILITY_BEHAVIORS: &[&str] = &["brace", "air_dash", "double_jump", "glide", "scaffold"];
+pub const ITEM_BEHAVIORS: &[&str] = &[
+    "jump_boost",
+    "slow_fall",
+    "speed_boost",
+    "coin_magnet",
+    "rescue",
+];
+/// Shop `item_id` that picks a random item per stage.
+pub const RANDOM_ITEM: &str = "*";
 
 const LAYOUT_PARAMS: &[&str] = &["vary_x", "vary_y", "group", "chance"];
 
@@ -511,6 +663,13 @@ impl Content {
                     format!("ability `{}` has a negative duration or cooldown", def.id),
                 ));
             }
+            if let Some(problem) = ability_problem(&def) {
+                return Err(ContentError::new(
+                    "abilities.json",
+                    None,
+                    format!("ability `{}` {problem}", def.id),
+                ));
+            }
             let id = def.id.clone();
             abilities
                 .insert(&id, def)
@@ -529,11 +688,11 @@ impl Content {
                     ),
                 ));
             }
-            if !(1.0..=3.0).contains(&def.jump_multiplier) {
+            if let Some(problem) = item_problem(&def) {
                 return Err(ContentError::new(
                     "items.json",
                     None,
-                    format!("item `{}` jumpMultiplier must be within 1..3", def.id),
+                    format!("item `{}` {problem}", def.id),
                 ));
             }
             let id = def.id.clone();
@@ -569,14 +728,22 @@ impl Content {
                 .insert(&id, def)
                 .map_err(|m| ContentError::new("characters.json", None, m))?;
         }
-        for id in &game.required_composition {
-            if !characters.contains(id) {
-                return Err(ContentError::new(
-                    "game.json",
-                    None,
-                    format!("requiredComposition references unknown character `{id}`"),
-                ));
-            }
+        if game.team_size == 0 || game.team_size > characters.len() {
+            return Err(ContentError::new(
+                "game.json",
+                None,
+                format!(
+                    "teamSize must be within 1..{} (one character per player)",
+                    characters.len()
+                ),
+            ));
+        }
+        if game.themes.is_empty() {
+            return Err(ContentError::new(
+                "game.json",
+                None,
+                "themes must not be empty",
+            ));
         }
 
         let map_elements = parse_map_elements(src.map_elements, &map_behaviors, &items)?;
@@ -613,6 +780,43 @@ impl Content {
 
     pub fn template(&self, id: &str) -> Option<&Template> {
         self.templates.iter().find(|t| t.id == id)
+    }
+}
+
+fn item_problem(def: &ItemDef) -> Option<&'static str> {
+    let positive = |v: f64| v.is_finite() && v > 0.0;
+    match def.behavior_id.as_str() {
+        "jump_boost" if !(1.0..=3.0).contains(&def.jump_multiplier) => {
+            Some("jumpMultiplier must be within 1..3")
+        }
+        "slow_fall" | "speed_boost" | "coin_magnet"
+            if !(positive(def.duration) && def.duration <= 60.0) =>
+        {
+            Some("duration must be within 0..60 seconds")
+        }
+        "slow_fall" if !(positive(def.fall_speed_cap) && def.fall_speed_cap <= 24.0) => {
+            Some("fallSpeedCap must be within 0..24")
+        }
+        "speed_boost" if !(1.0..=3.0).contains(&def.speed_multiplier) => {
+            Some("speedMultiplier must be within 1..3")
+        }
+        "coin_magnet" if !(positive(def.magnet_range) && def.magnet_range <= 8.0) => {
+            Some("magnetRange must be within 0..8")
+        }
+        _ => None,
+    }
+}
+
+fn ability_problem(def: &AbilityDef) -> Option<&'static str> {
+    match def.behavior_id.as_str() {
+        "air_dash" | "double_jump" if def.speed <= 0.0 => Some("needs a positive speed"),
+        "glide" if def.speed <= 0.0 || def.fall_speed <= 0.0 || def.duration <= 0.0 => {
+            Some("needs a positive speed, fallSpeed and duration")
+        }
+        "scaffold" if !(0.5..=4.0).contains(&def.platform_width) || def.duration <= 0.0 => {
+            Some("needs platformWidth within 0.5..4 and a positive duration")
+        }
+        _ => None,
     }
 }
 
@@ -703,7 +907,9 @@ fn check_params(
                 value.as_i64().is_some_and(|v| (min..=max).contains(&v))
             }
             ParamKind::Bool => value.is_boolean(),
-            ParamKind::ItemRef => value.as_str().is_some_and(|id| items.contains(id)),
+            ParamKind::ItemRef => value
+                .as_str()
+                .is_some_and(|id| id == RANDOM_ITEM || items.contains(id)),
         };
         if !ok {
             return Err(ContentError::new(
@@ -984,14 +1190,13 @@ fn parse_layouts(
             }
         }
         let first = template.placements[0].line;
-        if spawns < game.required_composition.len() {
+        if spawns < game.team_size {
             return Err(ContentError::new(
                 FILE,
                 Some(first),
                 format!(
                     "template `{}` needs {} spawn points",
-                    template.id,
-                    game.required_composition.len()
+                    template.id, game.team_size
                 ),
             ));
         }
@@ -1046,9 +1251,45 @@ pub(crate) mod tests {
     #[test]
     fn repository_content_loads() {
         let c = content();
-        assert_eq!(c.characters.len(), 2);
-        assert!(c.templates.len() >= 3);
+        assert_eq!(c.characters.len(), 5);
+        assert_eq!(c.abilities.len(), 5);
+        assert_eq!(c.items.len(), 5);
+        assert!(c.templates.len() >= 9);
         assert_eq!(c.version.len(), 16);
+        for behavior in [
+            "hazard",
+            "bounce_pad",
+            "crumble_platform",
+            "conveyor",
+            "move_loop",
+        ] {
+            assert!(c.map_behaviors.contains(behavior), "{behavior}");
+        }
+    }
+
+    #[test]
+    fn item_and_ability_parameters_are_checked() {
+        let err = load_with(|s| {
+            s[3] = s[3].replace("\"speedMultiplier\": 1.4", "\"speedMultiplier\": 9")
+        })
+        .unwrap_err();
+        assert_eq!(err.file, "items.json");
+        assert!(err.message.contains("speedMultiplier"), "{err}");
+        let err =
+            load_with(|s| s[2] = s[2].replace("\"platformWidth\": 2", "\"platformWidth\": 0"))
+                .unwrap_err();
+        assert_eq!(err.file, "abilities.json");
+        let err =
+            load_with(|s| s[0] = s[0].replace("\"teamSize\": 2", "\"teamSize\": 9")).unwrap_err();
+        assert_eq!(err.file, "game.json");
+        let err = load_with(|s| {
+            s[4].push_str("map.bad_spring,bounce_pad,trigger,spring,\"{\"\"power\"\":99}\"\n")
+        })
+        .unwrap_err();
+        assert!(err.message.contains("invalid value"), "{err}");
+        let err =
+            load_with(|s| s[4].push_str("map.bad_spikes,hazard,solid,spikes,{}\n")).unwrap_err();
+        assert!(err.message.contains("collision kind"), "{err}");
     }
 
     #[test]

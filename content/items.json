@@ -6,5 +6,39 @@
     "description": "Qで待機させると、次の地上ジャンプの初速が20%上がる。",
     "price": 3,
     "jumpMultiplier": 1.2
+  },
+  {
+    "id": "item.feather",
+    "behaviorId": "slow_fall",
+    "name": "ふわふわ羽根",
+    "description": "Qで使うと6秒間、落下がゆっくりになる。",
+    "price": 2,
+    "duration": 6,
+    "fallSpeedCap": 5
+  },
+  {
+    "id": "item.speed_shoes",
+    "behaviorId": "speed_boost",
+    "name": "俊足シューズ",
+    "description": "Qで使うと6秒間、走る速さが1.4倍になる。",
+    "price": 2,
+    "duration": 6,
+    "speedMultiplier": 1.4
+  },
+  {
+    "id": "item.coin_magnet",
+    "behaviorId": "coin_magnet",
+    "name": "コイン磁石",
+    "description": "Qで使うと10秒間、3マス先のコインまで引き寄せて拾う。",
+    "price": 1,
+    "duration": 10,
+    "magnetRange": 3
+  },
+  {
+    "id": "item.rescue_balloon",
+    "behaviorId": "rescue",
+    "name": "救助バルーン",
+    "description": "持っているだけで効果。落下やトゲで倒れたとき、待ち時間なしで最後に立った足場へ戻る。",
+    "price": 4
   }
 ]

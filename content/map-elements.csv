@@ -3,6 +3,11 @@ map.ground,static_solid,solid,ground,{}
 map.spawn,spawn_point,none,spawn,{}
 map.goal,goal_zone,trigger,goal,{}
 map.coin,collect_coin,trigger,coin,"{""value"":1}"
-map.shop,shop,trigger,shop,"{""item_id"":""item.jump_boost"",""price"":3,""stock"":1}"
+map.shop,shop,trigger,shop,"{""item_id"":""*"",""price"":0,""stock"":1}"
 map.switch,pressure_switch,trigger,switch,"{""latch"":false}"
 map.moving_platform,move_on_signal,one_way,platform,"{""dx"":3,""dy"":0,""speed"":3}"
+map.spikes,hazard,trigger,spikes,{}
+map.spring,bounce_pad,trigger,spring,"{""power"":24}"
+map.crumble,crumble_platform,one_way,crumble,"{""delay"":0.6,""respawn"":3}"
+map.conveyor,conveyor,solid,conveyor,"{""speed"":3}"
+map.lift,move_loop,one_way,lift,"{""dx"":6,""dy"":0,""speed"":2.5}"
