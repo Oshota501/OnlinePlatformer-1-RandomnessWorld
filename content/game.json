@@ -1,0 +1,17 @@
+{
+  "stageWidth": 32,
+  "stageHeight": 18,
+  "fallLineY": 18,
+  "gravity": 60,
+  "maxFallSpeed": 24,
+  "coyoteTime": 0.1,
+  "jumpBufferTime": 0.1,
+  "respawnDelay": 2,
+  "tickRate": 60,
+  "snapshotRate": 20,
+  "stagesPerRun": 3,
+  "transitionTime": 1.5,
+  "shopRange": 0.75,
+  "maxGenerationAttempts": 8,
+  "requiredComposition": ["character.heavy", "character.light"]
+}

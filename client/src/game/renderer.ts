@@ -1,0 +1,301 @@
+// PixiJS renderer. Static terrain becomes merged quad meshes uploaded once per
+// stage; moving parts and characters are redrawn from synchronized state.
+//
+// Everything is drawn with flat colors keyed by material ID for now. The
+// texture atlases (TODO section 6) can replace `MATERIAL_COLORS` lookups with
+// atlas frames without changing the stage or state code.
+
+import { Application, Container, Graphics, Mesh, MeshGeometry, Texture } from "pixi.js";
+
+import type { CharacterDef, Rect, StageLayout } from "../content.ts";
+
+export const TILE = 40;
+export const VIEW_WIDTH = 1280;
+export const VIEW_HEIGHT = 720;
+
+const COLORS = {
+  background: 0xfafaf7,
+  ground: 0xdde7ef,
+  groundEdge: 0x9fb3c4,
+  platform: 0xb9cfe0,
+  platformEdge: 0x5f7d96,
+  coin: 0xf2d88d,
+  coinEdge: 0xb48a1c,
+  danger: 0xe9a7a9,
+  ink: 0x26313a,
+  goal: 0x7fbf8f,
+  spawn: 0x9fb3c4,
+  shop: 0xf6e7c1,
+  heavy: 0x8e9fb8,
+  light: 0xf0b37e,
+};
+
+const MATERIAL_COLORS: Record<string, number> = {
+  ground: COLORS.ground,
+  platform: COLORS.platform,
+};
+
+export interface DrawPlayer {
+  id: number;
+  character: CharacterDef;
+  x: number;
+  y: number;
+  facing: number;
+  alive: boolean;
+  bracing: boolean;
+  dashing: boolean;
+  grounded: boolean;
+  vy: number;
+  isSelf: boolean;
+  hitbox: Rect;
+}
+
+export interface DrawState {
+  platforms: Map<string, { x: number; y: number }>;
+  pressedSwitches: Set<string>;
+  collectedCoins: Set<string>;
+  shopStock: Map<string, number>;
+  players: DrawPlayer[];
+  time: number;
+}
+
+/** Merges rectangles of the same material that share a full edge. */
+export function mergeRects<T extends Rect & { material: string }>(input: T[]): (Rect & { material: string })[] {
+  const rects = input.map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, material: r.material }));
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  let merged = true;
+  while (merged) {
+    merged = false;
+    outer: for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i];
+        const b = rects[j];
+        if (a.material !== b.material) continue;
+        if (near(a.y, b.y) && near(a.h, b.h) && (near(a.x + a.w, b.x) || near(b.x + b.w, a.x))) {
+          a.x = Math.min(a.x, b.x);
+          a.w += b.w;
+        } else if (near(a.x, b.x) && near(a.w, b.w) && (near(a.y + a.h, b.y) || near(b.y + b.h, a.y))) {
+          a.y = Math.min(a.y, b.y);
+          a.h += b.h;
+        } else {
+          continue;
+        }
+        rects.splice(j, 1);
+        merged = true;
+        break outer;
+      }
+    }
+  }
+  return rects;
+}
+
+/** Builds one quad mesh (4 vertices, 2 triangles per rectangle) in tile units. */
+export function buildQuadGeometry(rects: Rect[]): { positions: Float32Array; uvs: Float32Array; indices: Uint32Array } {
+  const positions = new Float32Array(rects.length * 8);
+  const uvs = new Float32Array(rects.length * 8);
+  const indices = new Uint32Array(rects.length * 6);
+  rects.forEach((r, i) => {
+    const p = i * 8;
+    positions.set([r.x, r.y, r.x + r.w, r.y, r.x + r.w, r.y + r.h, r.x, r.y + r.h], p);
+    // Per-rectangle UVs so a repeating decoration never bleeds into other atlas regions.
+    uvs.set([0, 0, 1, 0, 1, 1, 0, 1], p);
+    const v = i * 4;
+    indices.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6);
+  });
+  return { positions, uvs, indices };
+}
+
+export class StageRenderer {
+  readonly app = new Application();
+  private world = new Container();
+  private terrainLayer = new Container();
+  private propLayer = new Graphics();
+  private playerLayer = new Graphics();
+  private debugLayer = new Graphics();
+  private stageResources: { destroy(): void }[] = [];
+  private layout: StageLayout | null = null;
+  showHitboxes = false;
+
+  async init(canvas: HTMLCanvasElement): Promise<void> {
+    const context = canvas.getContext("webgl2", { stencil: true, antialias: true });
+    if (!context) throw new Error("WebGL 2 is not available");
+    await this.app.init({
+      canvas,
+      context,
+      preference: "webgl",
+      preferWebGLVersion: 2,
+      width: VIEW_WIDTH,
+      height: VIEW_HEIGHT,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: false,
+      background: COLORS.background,
+      antialias: true,
+      autoStart: false,
+      sharedTicker: false,
+    });
+    this.world.scale.set(TILE);
+    this.world.addChild(this.terrainLayer, this.propLayer, this.playerLayer, this.debugLayer);
+    this.app.stage.addChild(this.world);
+  }
+
+  /** Uploads the static terrain of a new stage and releases the previous one. */
+  loadStage(layout: StageLayout): void {
+    for (const resource of this.stageResources) resource.destroy();
+    this.stageResources = [];
+    this.terrainLayer.removeChildren();
+    this.layout = layout;
+
+    const byMaterial = new Map<string, Rect[]>();
+    for (const rect of mergeRects(layout.solids)) {
+      const list = byMaterial.get(rect.material) ?? [];
+      list.push(rect);
+      byMaterial.set(rect.material, list);
+    }
+    for (const [material, rects] of byMaterial) {
+      const geometry = new MeshGeometry(buildQuadGeometry(rects));
+      const mesh = new Mesh({ geometry, texture: Texture.WHITE });
+      mesh.tint = MATERIAL_COLORS[material] ?? COLORS.ground;
+      this.terrainLayer.addChild(mesh);
+      this.stageResources.push(mesh, geometry);
+    }
+
+    // Edges and drop-off warnings, static per stage.
+    const edges = new Graphics();
+    for (const s of layout.solids) {
+      edges.rect(s.x, s.y, s.w, 0.12).fill(COLORS.groundEdge);
+      for (const side of [s.x, s.x + s.w]) {
+        const isLeft = side === s.x;
+        const covered = layout.solids.some(
+          (o) =>
+            o !== s &&
+            o.y <= s.y + 0.01 &&
+            o.y + o.h > s.y &&
+            (isLeft ? Math.abs(o.x + o.w - side) < 0.01 : Math.abs(o.x - side) < 0.01),
+        );
+        const atWall = side <= 0.01 || side >= layout.width - 0.01;
+        if (!covered && !atWall) {
+          // Striped warning at the ledge (pattern + color).
+          const x0 = isLeft ? side : side - 0.5;
+          edges.rect(x0, s.y, 0.5, 0.25).fill(COLORS.danger);
+          for (let k = 0; k < 3; k++) {
+            edges
+              .moveTo(x0 + k * 0.18, s.y + 0.25)
+              .lineTo(x0 + k * 0.18 + 0.12, s.y)
+              .stroke({ width: 0.04, color: COLORS.ink });
+          }
+        }
+      }
+    }
+    // Fall line marker at the bottom of the screen.
+    edges.rect(0, layout.fallY - 0.08, layout.width, 0.08).fill({ color: COLORS.danger, alpha: 0.6 });
+    for (const [x, y] of layout.spawns) {
+      edges.rect(x - 0.5, y - 0.12, 1, 0.12).fill(COLORS.spawn);
+    }
+    this.terrainLayer.addChild(edges);
+    this.stageResources.push(edges);
+  }
+
+  draw(state: DrawState): void {
+    const layout = this.layout;
+    if (!layout) return;
+    const g = this.propLayer;
+    g.clear();
+
+    // Goal flag.
+    const goal = layout.goal;
+    g.rect(goal.x, goal.y + goal.h - 0.1, goal.w, 0.1).fill(COLORS.goal);
+    const pole = goal.x + goal.w / 2;
+    g.rect(pole - 0.05, goal.y + goal.h - 2.6, 0.1, 2.6).fill(COLORS.ink);
+    g.poly([pole + 0.05, goal.y + goal.h - 2.6, pole + 1.1, goal.y + goal.h - 2.25, pole + 0.05, goal.y + goal.h - 1.9]).fill(
+      COLORS.goal,
+    );
+
+    // Switches.
+    for (const sw of layout.switches) {
+      const pressed = state.pressedSwitches.has(sw.id);
+      const h = pressed ? sw.h * 0.4 : sw.h;
+      g.rect(sw.x, sw.y + sw.h - h, sw.w, h).fill(pressed ? COLORS.goal : COLORS.danger).stroke({ width: 0.04, color: COLORS.ink });
+    }
+
+    // Moving platforms: path guide + body.
+    for (const p of layout.platforms) {
+      g.moveTo(p.x + p.w / 2, p.y + p.h / 2)
+        .lineTo(p.x + p.dx + p.w / 2, p.y + p.dy + p.h / 2)
+        .stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.4 });
+      const pos = state.platforms.get(p.id) ?? { x: p.x, y: p.y };
+      g.rect(pos.x, pos.y, p.w, p.h).fill(MATERIAL_COLORS[p.material] ?? COLORS.platform).stroke({ width: 0.06, color: COLORS.platformEdge });
+      for (let k = 0.5; k < p.w; k += 0.75) {
+        g.circle(pos.x + k, pos.y + p.h / 2, 0.06).fill(COLORS.platformEdge);
+      }
+    }
+
+    // Shops.
+    for (const shop of layout.shops) {
+      const soldOut = (state.shopStock.get(shop.id) ?? shop.stock) <= 0;
+      g.rect(shop.x, shop.y + 0.3, shop.w, shop.h - 0.3).fill(COLORS.shop).stroke({ width: 0.05, color: COLORS.ink });
+      g.poly([shop.x - 0.15, shop.y + 0.35, shop.x + shop.w / 2, shop.y - 0.1, shop.x + shop.w + 0.15, shop.y + 0.35]).fill(
+        soldOut ? COLORS.groundEdge : COLORS.danger,
+      );
+      if (soldOut) {
+        for (let k = 0.45; k < shop.h; k += 0.15) {
+          g.moveTo(shop.x + 0.1, shop.y + k).lineTo(shop.x + shop.w - 0.1, shop.y + k).stroke({ width: 0.03, color: COLORS.ink });
+        }
+      } else {
+        g.circle(shop.x + shop.w / 2, shop.y + 0.65, 0.18).fill(COLORS.coin).stroke({ width: 0.03, color: COLORS.coinEdge });
+      }
+    }
+
+    // Coins with a simple spin.
+    for (const coin of layout.coins) {
+      if (state.collectedCoins.has(coin.id)) continue;
+      const spin = Math.abs(Math.cos(state.time * 3 + coin.x));
+      const cx = coin.x + coin.w / 2;
+      const cy = coin.y + coin.h / 2;
+      g.ellipse(cx, cy, Math.max(coin.w / 2 * spin, 0.05), coin.h / 2).fill(COLORS.coin).stroke({ width: 0.04, color: COLORS.coinEdge });
+    }
+
+    // Players.
+    const pg = this.playerLayer;
+    pg.clear();
+    for (const p of state.players) {
+      if (!p.alive) continue;
+      const c = p.character;
+      const heavy = c.id === "character.heavy";
+      const color = heavy ? COLORS.heavy : COLORS.light;
+      const w = c.drawWidth;
+      const h = p.bracing ? c.drawHeight * 0.85 : c.drawHeight;
+      const left = p.x - w / 2;
+      const top = p.y - h;
+      if (p.dashing) {
+        for (let k = 1; k <= 3; k++) {
+          pg.roundRect(left - p.facing * k * 0.3, top + 0.2, w, h - 0.2, 0.2).fill({ color, alpha: 0.25 / k });
+        }
+      }
+      pg.roundRect(left, top, w, h, heavy ? 0.25 : 0.3).fill(color).stroke({ width: p.isSelf ? 0.08 : 0.05, color: COLORS.ink });
+      if (p.bracing) {
+        // Flat back shown as a platform-like band.
+        pg.rect(p.x - c.width / 2, p.y - c.height - 0.08, c.width, 0.12).fill(COLORS.platformEdge);
+      }
+      const eyeY = top + h * 0.3;
+      pg.circle(p.x + p.facing * w * 0.22, eyeY, 0.09).fill(COLORS.ink);
+      if (!p.grounded && p.vy > 0 && !p.dashing) {
+        pg.moveTo(left + 0.1, top + h + 0.1).lineTo(left + w - 0.1, top + h + 0.1).stroke({ width: 0.04, color: COLORS.ink, alpha: 0.3 });
+      }
+    }
+
+    const d = this.debugLayer;
+    d.clear();
+    if (this.showHitboxes) {
+      for (const s of layout.solids) d.rect(s.x, s.y, s.w, s.h).stroke({ width: 0.03, color: 0xff0000 });
+      for (const p of state.players) {
+        if (p.alive) d.rect(p.hitbox.x, p.hitbox.y, p.hitbox.w, p.hitbox.h).stroke({ width: 0.03, color: 0x0000ff });
+      }
+      d.rect(goal.x, goal.y, goal.w, goal.h).stroke({ width: 0.03, color: 0x00aa00 });
+      for (const c of layout.coins) d.rect(c.x, c.y, c.w, c.h).stroke({ width: 0.02, color: 0xaa8800 });
+    }
+  }
+
+  render(): void {
+    this.app.render();
+  }
+}

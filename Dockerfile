@@ -12,6 +12,7 @@ RUN --mount=type=bind,source=server,target=/src \
 FROM debian:bookworm-slim
 COPY --from=backend /out/randomness-world-server /usr/local/bin/
 COPY --from=frontend /dist /app/client/dist
+COPY content /app/content
 WORKDIR /app
 USER 10001:10001
 ENV PORT=10000

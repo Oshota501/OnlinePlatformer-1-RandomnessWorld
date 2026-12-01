@@ -6,17 +6,163 @@
     <title>Randomness World</title>
   </head>
   <body>
-    <main>
-      <h1>Randomness World</h1>
-      <h2>起動確認</h2>
-      <dl>
-        <dt>WebGL 2</dt>
-        <dd id="graphics-status" role="status">確認中</dd>
-        <dt>ゲームサーバー</dt>
-        <dd id="server-status" role="status">確認中</dd>
-      </dl>
-      <canvas id="preview" width="160" height="90" aria-hidden="true" hidden></canvas>
-    </main>
+    <!-- スタート -->
+    <section id="screen-start" class="screen" hidden>
+      <div class="panel">
+        <h1>Randomness World</h1>
+        <p class="lead">毎回ちがうワールドを、仲間と協力して進むオンライン・プラットフォーマー。</p>
+        <p id="start-notice" class="notice" role="status" hidden></p>
+        <div class="actions">
+          <button type="button" id="btn-resume" class="primary" hidden>部屋に戻る</button>
+          <button type="button" id="btn-to-create" class="primary">部屋を作る</button>
+          <button type="button" id="btn-to-join">部屋に入る</button>
+        </div>
+        <p id="webgl-warning" class="error" role="alert" hidden>
+          このブラウザーではWebGL 2を初期化できませんでした。最新のChrome・Edge・Firefox・Safariでお試しください。
+        </p>
+      </div>
+    </section>
+
+    <!-- 部屋作成 -->
+    <section id="screen-create" class="screen" hidden>
+      <form id="form-create" class="panel" novalidate>
+        <h2>部屋を作る</h2>
+        <label for="create-name">表示名（1〜16文字）</label>
+        <input id="create-name" name="displayName" maxlength="16" autocomplete="nickname" required />
+        <p class="error" role="alert" data-error></p>
+        <div class="actions">
+          <button type="submit" class="primary">作成</button>
+          <button type="button" data-back>戻る</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 部屋参加 -->
+    <section id="screen-join" class="screen" hidden>
+      <form id="form-join" class="panel" novalidate>
+        <h2>部屋に入る</h2>
+        <label for="join-name">表示名（1〜16文字）</label>
+        <input id="join-name" name="displayName" maxlength="16" autocomplete="nickname" required />
+        <label for="join-code">部屋コード（8桁）</label>
+        <input id="join-code" name="roomCode" maxlength="8" autocomplete="off" spellcheck="false" class="code-input" required />
+        <p class="error" role="alert" data-error></p>
+        <div class="actions">
+          <button type="submit" class="primary">参加</button>
+          <button type="button" data-back>戻る</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ロビー -->
+    <section id="screen-lobby" class="screen" hidden>
+      <div class="panel wide">
+        <h2>ロビー</h2>
+        <div class="invite">
+          <div>
+            <span class="label">部屋コード</span>
+            <strong id="lobby-code" class="code"></strong>
+            <button type="button" id="btn-copy-code" class="small">コードをコピー</button>
+          </div>
+          <div>
+            <span class="label">招待URL</span>
+            <span id="lobby-url" class="url"></span>
+            <button type="button" id="btn-copy-url" class="small">URLをコピー</button>
+          </div>
+          <p id="copy-status" class="hint" role="status"></p>
+        </div>
+        <h3>参加者</h3>
+        <ul id="lobby-players" class="players"></ul>
+        <h3>キャラクター</h3>
+        <div id="lobby-characters" class="characters"></div>
+        <p id="lobby-blockers" class="hint" role="status"></p>
+        <p class="error" role="alert" id="lobby-error"></p>
+        <div class="actions">
+          <button type="button" id="btn-ready" class="primary">準備完了</button>
+          <button type="button" id="btn-start" class="primary" hidden>開始</button>
+          <button type="button" data-leave>部屋を出る</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ゲーム -->
+    <section id="screen-game" class="screen game" hidden>
+      <div id="stage-frame" class="stage-frame">
+        <canvas id="stage-canvas" width="1280" height="720" aria-label="ゲーム画面"></canvas>
+        <div id="name-tags" class="name-tags" aria-hidden="true"></div>
+        <header class="hud hud-top" aria-live="polite">
+          <span>ステージ <strong id="hud-stage">-</strong></span>
+          <span>クリア済み <strong id="hud-cleared">0</strong></span>
+          <span>共有コイン <strong id="hud-coins">0</strong></span>
+          <span class="hud-ping" id="hud-ping"></span>
+        </header>
+        <footer class="hud hud-bottom">
+          <span id="hud-character"></span>
+          <span id="hud-ability"></span>
+          <span id="hud-item"></span>
+          <span id="hud-toast" class="toast" role="status"></span>
+          <button type="button" id="btn-shop" class="small" hidden>ショップ (E)</button>
+        </footer>
+
+        <aside id="shop-panel" class="shop" hidden aria-labelledby="shop-title">
+          <h3 id="shop-title">ショップ</h3>
+          <p><strong id="shop-item-name"></strong></p>
+          <p id="shop-item-desc"></p>
+          <p>価格 <strong id="shop-price"></strong> コイン ／ 残高 <strong id="shop-balance"></strong></p>
+          <p>在庫 <strong id="shop-stock"></strong></p>
+          <p class="error" id="shop-reason" role="alert"></p>
+          <div class="actions">
+            <button type="button" id="btn-buy" class="primary">購入</button>
+            <button type="button" id="btn-shop-close">閉じる (Esc)</button>
+          </div>
+        </aside>
+
+        <div id="overlay-loading" class="overlay" hidden><p>読み込み中…</p></div>
+        <div id="overlay-clear" class="overlay" hidden><p id="clear-text">ステージクリア！</p></div>
+        <div id="overlay-reconnect" class="overlay" hidden role="alert">
+          <p id="reconnect-text">再接続を待っています…</p>
+        </div>
+        <div id="overlay-menu" class="overlay" hidden>
+          <div class="panel" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+            <h3 id="menu-title">メニュー</h3>
+            <dl class="controls">
+              <dt>移動</dt><dd>A / D または ← / →</dd>
+              <dt>ジャンプ</dt><dd>Space</dd>
+              <dt>アビリティ</dt><dd>Shift</dd>
+              <dt>ショップ</dt><dd>範囲内で E</dd>
+              <dt>アイテム</dt><dd>Q</dd>
+              <dt>当たり判定表示</dt><dd>F3</dd>
+            </dl>
+            <div class="actions">
+              <button type="button" id="btn-menu-close" class="primary">ゲームに戻る</button>
+              <button type="button" id="btn-menu-leave">部屋を出る</button>
+            </div>
+            <div id="leave-confirm" hidden>
+              <p class="error">挑戦を中断して部屋を出ますか？</p>
+              <div class="actions">
+                <button type="button" id="btn-leave-yes">出る</button>
+                <button type="button" id="btn-leave-no" class="primary">キャンセル</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <section id="screen-result" class="screen" hidden>
+      <div class="panel">
+        <h2>結果</h2>
+        <p class="score">最終スコア <strong id="result-score">0</strong> ステージ</p>
+        <p id="result-reason"></p>
+        <p id="result-wait" class="hint"></p>
+        <div class="actions">
+          <button type="button" id="btn-replay" class="primary" hidden>同じ部屋で再挑戦</button>
+          <button type="button" data-leave>部屋を出る</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="connection-banner" class="banner" role="alert" hidden></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
