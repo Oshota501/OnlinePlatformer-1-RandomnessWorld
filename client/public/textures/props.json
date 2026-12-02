@@ -181,6 +181,146 @@
         "x": 0.5,
         "y": 0.5
       }
+    },
+    "ability.double_jump": {
+      "frame": {
+        "x": 864,
+        "y": 2,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "ability.glide": {
+      "frame": {
+        "x": 918,
+        "y": 2,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "ability.scaffold": {
+      "frame": {
+        "x": 972,
+        "y": 2,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "item.feather": {
+      "frame": {
+        "x": 2,
+        "y": 128,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "item.speed_shoes": {
+      "frame": {
+        "x": 56,
+        "y": 128,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "item.coin_magnet": {
+      "frame": {
+        "x": 110,
+        "y": 128,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "item.rescue_balloon": {
+      "frame": {
+        "x": 164,
+        "y": 128,
+        "w": 48,
+        "h": 48
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    "spikes": {
+      "frame": {
+        "x": 218,
+        "y": 128,
+        "w": 80,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "spring.up": {
+      "frame": {
+        "x": 304,
+        "y": 128,
+        "w": 120,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
+    },
+    "spring.down": {
+      "frame": {
+        "x": 430,
+        "y": 128,
+        "w": 120,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0.5,
+        "y": 1
+      }
     }
   },
   "animations": {

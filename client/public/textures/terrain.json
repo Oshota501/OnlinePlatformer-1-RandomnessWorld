@@ -55,9 +55,99 @@
         "x": 0,
         "y": 0
       }
+    },
+    "conveyor.0": {
+      "frame": {
+        "x": 346,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "conveyor.1": {
+      "frame": {
+        "x": 432,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "conveyor.2": {
+      "frame": {
+        "x": 518,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "crumble": {
+      "frame": {
+        "x": 604,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "crumble.cracked": {
+      "frame": {
+        "x": 690,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "lift": {
+      "frame": {
+        "x": 776,
+        "y": 2,
+        "w": 80,
+        "h": 40
+      },
+      "rotated": false,
+      "trimmed": false,
+      "anchor": {
+        "x": 0,
+        "y": 0
+      }
     }
   },
-  "animations": {},
+  "animations": {
+    "conveyor": [
+      "conveyor.0",
+      "conveyor.1",
+      "conveyor.2"
+    ]
+  },
   "meta": {
     "image": "terrain.png",
     "format": "RGBA8888",
@@ -67,6 +157,15 @@
     },
     "scale": "2",
     "extrude": 2,
-    "animationTiming": {}
+    "animationTiming": {
+      "conveyor": {
+        "durationsMs": [
+          90,
+          90,
+          90
+        ],
+        "loop": true
+      }
+    }
   }
 }

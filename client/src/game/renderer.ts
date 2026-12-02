@@ -6,7 +6,7 @@
 
 import { Application, Container, Graphics, Mesh, MeshGeometry, Sprite, Texture } from "pixi.js";
 
-import { ATLAS_PX_PER_TILE, type Atlas, animationFrame, loadAtlas } from "./atlas.ts";
+import { ATLAS_PX_PER_TILE, type Atlas, animationFrame, frameIndex, loadAtlas } from "./atlas.ts";
 
 import type { CharacterDef, Rect, StageLayout } from "../content.ts";
 
@@ -34,7 +34,35 @@ const COLORS = {
 const MATERIAL_COLORS: Record<string, number> = {
   ground: COLORS.ground,
   platform: COLORS.platform,
+  conveyor: 0xc9ced6,
+  crumble: 0xe6cfa8,
+  lift: 0xc8e5dc,
 };
+
+/** Per-stage look: page background and a tint multiplied into the terrain. */
+export interface Theme {
+  name: string;
+  background: number;
+  terrain: number;
+  accent: number;
+}
+
+export const THEMES: Record<string, Theme> = {
+  meadow: { name: "草原", background: 0xf3f8ec, terrain: 0xd9f0c4, accent: 0x7fbf8f },
+  cave: { name: "洞窟", background: 0xd9d6e3, terrain: 0xb9b1cc, accent: 0x8a7fb0 },
+  snow: { name: "雪原", background: 0xf4f8fc, terrain: 0xffffff, accent: 0x9fc4e0 },
+  sunset: { name: "夕焼け", background: 0xfbe8d8, terrain: 0xf7cfb0, accent: 0xe08a5c },
+  factory: { name: "工場", background: 0xe8eaec, terrain: 0xc7ccd2, accent: 0x7d8896 },
+};
+
+export function themeOf(id: string | undefined): Theme {
+  return THEMES[id ?? ""] ?? THEMES.meadow;
+}
+
+function hexColor(color: string, fallback: number): number {
+  const n = Number.parseInt(color.replace("#", ""), 16);
+  return Number.isFinite(n) ? n : fallback;
+}
 
 export interface DrawPlayer {
   id: number;
@@ -45,6 +73,10 @@ export interface DrawPlayer {
   alive: boolean;
   bracing: boolean;
   dashing: boolean;
+  gliding: boolean;
+  rescued: boolean;
+  /** Item IDs with an active effect. */
+  effects: string[];
   grounded: boolean;
   vx: number;
   vy: number;
@@ -53,12 +85,18 @@ export interface DrawPlayer {
 }
 
 export interface DrawState {
-  platforms: Map<string, { x: number; y: number }>;
+  platforms: Map<string, { x: number; y: number; present: boolean; shaking: boolean }>;
+  /** Scaffold tops built by characters. */
+  scaffolds: Rect[];
   pressedSwitches: Set<string>;
   collectedCoins: Set<string>;
   shopStock: Map<string, number>;
   players: DrawPlayer[];
   time: number;
+}
+
+function overlapsRect(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
 /** Merges rectangles of the same material that share a full edge. */
@@ -123,8 +161,13 @@ export class StageRenderer {
   private shopSprites = new Map<string, Sprite>();
   private switchSprites = new Map<string, Sprite>();
   private platformSprites = new Map<string, Container>();
+  private springSprites = new Map<string, Sprite>();
+  private conveyorSprites = new Map<string, { sprites: Sprite[]; speed: number }>();
   private playerSprites = new Map<number, { sprite: Sprite; anim: string; since: number }>();
   showHitboxes = false;
+
+  /** Theme of the current stage. */
+  theme: Theme = THEMES.meadow;
 
   /** Atlas rectangle (1x units) of a props icon such as `item.jump_boost`. */
   iconFrame(key: string): { x: number; y: number } | null {
@@ -212,12 +255,16 @@ export class StageRenderer {
     const geometry = new MeshGeometry(geometryData);
     const texture = new Texture({ source });
     const mesh = new Mesh({ geometry, texture });
+    mesh.tint = this.theme.terrain;
     this.terrainLayer.addChild(mesh);
     this.stageResources.push(mesh, geometry);
 
     const decor = new Container();
     for (const s of layout.solids) {
-      this.strip(decor, atlas.terrain.textures["ground.edge"], s.x, s.y, s.w);
+      const edge = new Container();
+      this.strip(edge, atlas.terrain.textures["ground.edge"], s.x, s.y, s.w);
+      for (const child of edge.children) (child as Sprite).tint = this.theme.terrain;
+      decor.addChild(edge);
       for (const side of [s.x, s.x + s.w]) {
         const isLeft = side === s.x;
         const covered = layout.solids.some(
@@ -236,6 +283,9 @@ export class StageRenderer {
         }
       }
     }
+    for (const h of layout.hazards) {
+      this.strip(decor, atlas.props.textures["spikes"], h.x, h.y, h.w, h.h);
+    }
     for (const [x, y] of layout.spawns) {
       const spawn = this.sprite(atlas.props.textures["spawn"], 0.5, 1);
       spawn.position.set(x, y);
@@ -253,15 +303,43 @@ export class StageRenderer {
     this.shopSprites.clear();
     this.switchSprites.clear();
     this.platformSprites.clear();
+    this.springSprites.clear();
+    this.conveyorSprites.clear();
     const props = atlas.props.textures;
     const goal = this.sprite(props["goal"], 0.5, 1);
     goal.position.set(layout.goal.x + layout.goal.w / 2, layout.goal.y + layout.goal.h);
     this.spriteProps.addChild(goal);
     for (const p of layout.platforms) {
       const container = new Container();
-      this.strip(container, atlas.terrain.textures["platform"], 0, 0, p.w, p.h);
+      const key = p.kind === "crumble" ? "crumble" : p.kind === "loop" ? "lift" : "platform";
+      this.strip(container, atlas.terrain.textures[key], 0, 0, p.w, p.h);
       this.platformSprites.set(p.id, container);
       this.spriteProps.addChild(container);
+    }
+    for (const c of layout.conveyors) {
+      const sprites: Sprite[] = [];
+      const frame = atlas.terrain.animations["conveyor"][0];
+      for (let cx = c.x; cx < c.x + c.w - 1e-6; cx += 1) {
+        const sprite = this.sprite(frame);
+        sprite.position.set(cx, c.y);
+        sprite.width = Math.min(1, c.x + c.w - cx);
+        sprite.height = 0.5;
+        if (c.speed < 0) {
+          // Mirror the belt so its arrows point the way it carries.
+          sprite.anchor.set(1, 0);
+          sprite.scale.x *= -1;
+        }
+        sprites.push(sprite);
+        this.spriteProps.addChild(sprite);
+      }
+      this.conveyorSprites.set(c.id, { sprites, speed: c.speed });
+    }
+    for (const sp of layout.springs) {
+      const sprite = this.sprite(props["spring.up"], 0.5, 1);
+      sprite.position.set(sp.x + sp.w / 2, sp.y + sp.h);
+      sprite.width = sp.w;
+      this.springSprites.set(sp.id, sprite);
+      this.spriteProps.addChild(sprite);
     }
     for (const sw of layout.switches) {
       const sprite = this.sprite(props["switch.up"], 0.5, 1);
@@ -290,12 +368,38 @@ export class StageRenderer {
     const g = this.propLayer;
     g.clear();
     for (const p of layout.platforms) {
+      const pos = state.platforms.get(p.id) ?? { x: p.x, y: p.y, present: true, shaking: false };
+      const container = this.platformSprites.get(p.id);
+      if (p.kind === "crumble") {
+        if (!pos.present) {
+          g.rect(p.x, p.y, p.w, p.h).stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.35 });
+        }
+        if (container) {
+          container.visible = pos.present;
+          const shake = pos.shaking ? Math.sin(ms / 25) * 0.06 : 0;
+          container.position.set(pos.x + shake, pos.y);
+          const key = pos.shaking ? "crumble.cracked" : "crumble";
+          for (const child of container.children) (child as Sprite).texture = atlas.terrain.textures[key];
+        }
+        continue;
+      }
       g.moveTo(p.x + p.w / 2, p.y + p.h / 2)
         .lineTo(p.x + p.dx + p.w / 2, p.y + p.dy + p.h / 2)
         .stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.4 });
-      const pos = state.platforms.get(p.id) ?? { x: p.x, y: p.y };
-      this.platformSprites.get(p.id)?.position.set(pos.x, pos.y);
+      container?.position.set(pos.x, pos.y);
     }
+    const belt = atlas.terrain.animations["conveyor"];
+    for (const { sprites, speed } of this.conveyorSprites.values()) {
+      // Mirrored belts (speed < 0) play the same frames flipped.
+      const index = frameIndex(atlas.timing["conveyor"], belt.length, ms * Math.abs(speed) / 2.5);
+      for (const sprite of sprites) sprite.texture = belt[index];
+    }
+    for (const sp of layout.springs) {
+      const sprite = this.springSprites.get(sp.id);
+      const pressed = state.players.some((p) => p.alive && overlapsRect(p.hitbox, { x: sp.x, y: sp.y - 0.6, w: sp.w, h: sp.h + 0.6 }));
+      if (sprite) sprite.texture = props[pressed ? "spring.down" : "spring.up"];
+    }
+    for (const r of state.scaffolds) this.drawScaffold(g, r, ms);
     for (const sw of layout.switches) {
       const sprite = this.switchSprites.get(sw.id);
       if (sprite) sprite.texture = props[state.pressedSwitches.has(sw.id) ? "switch.down" : "switch.up"];
@@ -329,6 +433,7 @@ export class StageRenderer {
       let anim = `${base}.idle`;
       if (p.bracing) anim = `${base}.brace`;
       else if (p.dashing) anim = `${base}.dash`;
+      else if (p.gliding) anim = `${base}.glide`;
       else if (!p.grounded) anim = `${base}.jump`;
       else if (Math.abs(p.vx) > 0.1) anim = `${base}.run`;
       if (!atlas.characters.animations[anim]) anim = `${base}.idle`;
@@ -356,6 +461,7 @@ export class StageRenderer {
           });
         }
       }
+      if (p.alive) this.drawEffects(pg, p, ms);
     }
     for (const [id, entry] of this.playerSprites) {
       if (!seen.has(id)) {
@@ -365,12 +471,48 @@ export class StageRenderer {
     }
   }
 
+  /** A builder's scaffold: a plank with two rails. */
+  private drawScaffold(g: Graphics, r: Rect, ms: number): void {
+    g.rect(r.x, r.y, r.w, 0.22).fill(0xf2d88d).stroke({ width: 0.04, color: COLORS.ink });
+    for (let k = 0.25; k < r.w; k += 0.5) g.rect(r.x + k - 0.03, r.y + 0.22, 0.06, 0.25).fill({ color: COLORS.ink, alpha: 0.6 });
+    const glow = 0.15 + 0.1 * Math.sin(ms / 150);
+    g.rect(r.x, r.y - 0.06, r.w, 0.06).fill({ color: 0xffffff, alpha: glow });
+  }
+
+  /** Small cues for item effects and the carried rescue balloon. */
+  private drawEffects(g: Graphics, p: DrawPlayer, ms: number): void {
+    const top = p.y - p.character.drawHeight;
+    if (p.effects.includes("item.speed_shoes") && Math.abs(p.vx) > 0.1) {
+      for (let k = 0; k < 3; k++) {
+        const y = p.y - 0.2 - k * 0.25;
+        g.moveTo(p.x - p.facing * (0.5 + k * 0.1), y)
+          .lineTo(p.x - p.facing * (1.1 + k * 0.1), y)
+          .stroke({ width: 0.05, color: 0xe08a5c, alpha: 0.6 });
+      }
+    }
+    if (p.effects.includes("item.feather")) {
+      for (let k = 0; k < 2; k++) {
+        const t = ms / 400 + k * Math.PI;
+        g.ellipse(p.x + Math.cos(t) * 0.6, top + 0.3 + Math.sin(t * 1.3) * 0.2, 0.14, 0.06).fill({ color: 0xffffff, alpha: 0.9 }).stroke({ width: 0.02, color: COLORS.ink });
+      }
+    }
+    if (p.effects.includes("item.coin_magnet")) {
+      const pulse = (ms / 600) % 1;
+      g.circle(p.x, p.y - p.character.height / 2, 0.6 + pulse * 2.4).stroke({ width: 0.04, color: COLORS.coinEdge, alpha: 0.5 * (1 - pulse) });
+    }
+    if (p.rescued) {
+      g.circle(p.x, p.y - p.character.height / 2, 1.1).stroke({ width: 0.08, color: 0xe9a7a9, alpha: 0.5 + 0.3 * Math.sin(ms / 60) });
+    }
+  }
+
   /** Uploads the static terrain of a new stage and releases the previous one. */
   loadStage(layout: StageLayout): void {
     for (const resource of this.stageResources) resource.destroy();
     this.stageResources = [];
     this.terrainLayer.removeChildren();
     this.layout = layout;
+    this.theme = themeOf(layout.theme);
+    this.app.renderer.background.color = this.theme.background;
     if (this.atlas) {
       this.texturedTerrain(layout, this.atlas);
       this.buildPropSprites(layout, this.atlas);
@@ -386,7 +528,7 @@ export class StageRenderer {
     for (const [material, rects] of byMaterial) {
       const geometry = new MeshGeometry(buildQuadGeometry(rects));
       const mesh = new Mesh({ geometry, texture: Texture.WHITE });
-      mesh.tint = MATERIAL_COLORS[material] ?? COLORS.ground;
+      mesh.tint = material === "ground" ? this.theme.terrain : (MATERIAL_COLORS[material] ?? COLORS.ground);
       this.terrainLayer.addChild(mesh);
       this.stageResources.push(mesh, geometry);
     }
@@ -423,6 +565,12 @@ export class StageRenderer {
     for (const [x, y] of layout.spawns) {
       edges.rect(x - 0.5, y - 0.12, 1, 0.12).fill(COLORS.spawn);
     }
+    for (const h of layout.hazards) {
+      for (let k = h.x; k < h.x + h.w - 1e-6; k += 0.5) {
+        const w = Math.min(0.5, h.x + h.w - k);
+        edges.poly([k, h.y + h.h, k + w / 2, h.y, k + w, h.y + h.h]).fill(COLORS.danger).stroke({ width: 0.03, color: COLORS.ink });
+      }
+    }
     this.terrainLayer.addChild(edges);
     this.stageResources.push(edges);
   }
@@ -454,12 +602,37 @@ export class StageRenderer {
       g.rect(sw.x, sw.y + sw.h - h, sw.w, h).fill(pressed ? COLORS.goal : COLORS.danger).stroke({ width: 0.04, color: COLORS.ink });
     }
 
+    // Springs and conveyor belts.
+    for (const sp of layout.springs) {
+      g.rect(sp.x, sp.y + sp.h - 0.12, sp.w, 0.12).fill(COLORS.ink);
+      for (let k = 0; k < 3; k++) {
+        g.moveTo(sp.x + 0.2, sp.y + sp.h - 0.15 - k * 0.1).lineTo(sp.x + sp.w - 0.2, sp.y + sp.h - 0.2 - k * 0.1).stroke({ width: 0.04, color: COLORS.ink });
+      }
+      g.rect(sp.x, sp.y, sp.w, 0.1).fill(COLORS.danger);
+    }
+    for (const c of layout.conveyors) {
+      const dir = Math.sign(c.speed) || 1;
+      const shift = ((state.time * Math.abs(c.speed)) % 1) * dir;
+      g.rect(c.x, c.y, c.w, 0.3).fill(0x7d8896);
+      for (let k = c.x + 0.5 + shift; k < c.x + c.w - 0.2; k += 1) {
+        if (k < c.x + 0.1) continue;
+        g.poly([k - dir * 0.15, c.y + 0.05, k + dir * 0.15, c.y + 0.15, k - dir * 0.15, c.y + 0.25]).fill(0xfafaf7);
+      }
+    }
+    for (const r of state.scaffolds) this.drawScaffold(g, r, state.time * 1000);
+
     // Moving platforms: path guide + body.
     for (const p of layout.platforms) {
-      g.moveTo(p.x + p.w / 2, p.y + p.h / 2)
-        .lineTo(p.x + p.dx + p.w / 2, p.y + p.dy + p.h / 2)
-        .stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.4 });
-      const pos = state.platforms.get(p.id) ?? { x: p.x, y: p.y };
+      const pos = state.platforms.get(p.id) ?? { x: p.x, y: p.y, present: true, shaking: false };
+      if (!pos.present) {
+        g.rect(p.x, p.y, p.w, p.h).stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.35 });
+        continue;
+      }
+      if (p.kind !== "crumble") {
+        g.moveTo(p.x + p.w / 2, p.y + p.h / 2)
+          .lineTo(p.x + p.dx + p.w / 2, p.y + p.dy + p.h / 2)
+          .stroke({ width: 0.04, color: COLORS.platformEdge, alpha: 0.4 });
+      }
       g.rect(pos.x, pos.y, p.w, p.h).fill(MATERIAL_COLORS[p.material] ?? COLORS.platform).stroke({ width: 0.06, color: COLORS.platformEdge });
       for (let k = 0.5; k < p.w; k += 0.75) {
         g.circle(pos.x + k, pos.y + p.h / 2, 0.06).fill(COLORS.platformEdge);
@@ -498,7 +671,7 @@ export class StageRenderer {
       if (!p.alive) continue;
       const c = p.character;
       const heavy = c.id === "character.heavy";
-      const color = heavy ? COLORS.heavy : COLORS.light;
+      const color = hexColor(c.color, heavy ? COLORS.heavy : COLORS.light);
       const w = c.drawWidth;
       const h = p.bracing ? c.drawHeight * 0.85 : c.drawHeight;
       const left = p.x - w / 2;
@@ -515,6 +688,10 @@ export class StageRenderer {
       }
       const eyeY = top + h * 0.3;
       pg.circle(p.x + p.facing * w * 0.22, eyeY, 0.09).fill(COLORS.ink);
+      if (p.gliding) {
+        pg.poly([p.x, top + 0.2, p.x - p.facing * 1.0, top + 0.6, p.x - p.facing * 0.2, top + 0.7]).fill({ color: COLORS.ink, alpha: 0.35 });
+      }
+      this.drawEffects(pg, p, state.time * 1000);
       if (!p.grounded && p.vy > 0 && !p.dashing) {
         pg.moveTo(left + 0.1, top + h + 0.1).lineTo(left + w - 0.1, top + h + 0.1).stroke({ width: 0.04, color: COLORS.ink, alpha: 0.3 });
       }

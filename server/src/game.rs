@@ -6,10 +6,21 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use crate::{
-    content::Content,
-    physics::{self, Body, Rect, Stats, StepInput, World},
-    stage::{self, StageLayout},
+    content::{Content, ItemUse},
+    physics::{self, Body, Conveyor, Rect, Spring, Stats, StepInput, World},
+    stage::{self, PlatformKind, StageLayout},
 };
+
+/// Hazard hitboxes are shrunk by this much so grazing a spike tip is forgiven.
+const HAZARD_GRACE: f64 = 0.1;
+
+/// A timed item effect started with Q.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveEffect {
+    pub item_id: String,
+    pub remaining: f64,
+}
 
 /// Ticks without a movement update before the move input returns to neutral (250 ms).
 const MOVE_TIMEOUT_TICKS: u64 = 15;
@@ -31,6 +42,11 @@ pub struct PlayerSim {
     pub respawn_timer: f64,
     pub item: Option<String>,
     pub item_armed: bool,
+    pub effects: Vec<ActiveEffect>,
+    /// Feet position of the last static ground stood on (for the rescue balloon).
+    pub last_safe: Option<(f64, f64)>,
+    /// Ticks since the rescue balloon last brought this player back (for display).
+    pub rescued_at: Option<u64>,
     pub ack_seq: u64,
     move_dir: i8,
     last_move_tick: u64,
@@ -56,8 +72,14 @@ pub struct PlayerSnapshot {
     pub ability_cooldown: f64,
     pub dash_available: bool,
     pub dashing: bool,
+    pub gliding: bool,
+    /// Top surface of this player's scaffold while it stands.
+    pub scaffold: Option<Rect>,
     pub item: Option<String>,
     pub item_armed: bool,
+    pub effects: Vec<ActiveEffect>,
+    /// True for one second after the rescue balloon brought the player back.
+    pub rescued: bool,
     /// Full body for client reconciliation.
     pub body: Body,
 }
@@ -69,6 +91,14 @@ pub struct PlatformSnapshot {
     pub x: f64,
     pub y: f64,
     pub active: bool,
+    /// 0 at the start position, 1 at the end.
+    pub progress: f64,
+    /// Loop platforms: heading to the end.
+    pub forward: bool,
+    /// Crumble platforms: false while broken.
+    pub present: bool,
+    /// Crumble platforms: about to give way.
+    pub shaking: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,6 +148,23 @@ struct PlatformState {
     progress: f64,
     delta: (f64, f64),
     active: bool,
+    forward: bool,
+    present: bool,
+    /// Crumble: seconds until it gives way (counting once stepped on).
+    crumble_in: Option<f64>,
+    /// Crumble: seconds until it returns.
+    return_in: f64,
+}
+
+impl PlatformState {
+    /// The rectangle used for collision: broken platforms are moved far away.
+    fn collision_rect(&self) -> Rect {
+        if self.present {
+            self.rect
+        } else {
+            Rect::new(self.rect.x, 1e6, self.rect.w, self.rect.h)
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,6 +202,8 @@ pub struct Run {
     pub layout: StageLayout,
     pub players: Vec<PlayerSim>,
     solids: Vec<Rect>,
+    springs: Vec<Spring>,
+    conveyors: Vec<Conveyor>,
     platforms: Vec<PlatformState>,
     switch_pressed: Vec<bool>,
     switch_latched: Vec<bool>,
@@ -191,6 +240,9 @@ impl Run {
                     respawn_timer: 0.0,
                     item: None,
                     item_armed: false,
+                    effects: Vec::new(),
+                    last_safe: None,
+                    rescued_at: None,
                     ack_seq: 0,
                     move_dir: 0,
                     last_move_tick: 0,
@@ -213,6 +265,8 @@ impl Run {
             layout: layout.clone(),
             players,
             solids: Vec::new(),
+            springs: Vec::new(),
+            conveyors: Vec::new(),
             platforms: Vec::new(),
             switch_pressed: Vec::new(),
             switch_latched: Vec::new(),
@@ -232,6 +286,8 @@ impl Run {
     fn load_stage(&mut self, layout: StageLayout) {
         self.stage_id = format!("{:x}-{}", self.seed & 0xffff_ffff, self.stage_index + 1);
         self.solids = layout.solid_rects();
+        self.springs = layout.spring_list();
+        self.conveyors = layout.conveyor_list();
         self.platforms = layout
             .platforms
             .iter()
@@ -240,7 +296,11 @@ impl Run {
                 origin: p.rect,
                 progress: 0.0,
                 delta: (0.0, 0.0),
-                active: false,
+                active: p.kind == PlatformKind::Loop,
+                forward: true,
+                present: true,
+                crumble_in: None,
+                return_in: 0.0,
             })
             .collect();
         self.switch_pressed = vec![false; layout.switches.len()];
@@ -253,6 +313,9 @@ impl Run {
             player.alive = true;
             player.respawn_timer = 0.0;
             player.item_armed = false;
+            player.effects.clear();
+            player.last_safe = None;
+            player.rescued_at = None;
             player.move_dir = 0;
             player.pending_jump = false;
             player.pending_ability = false;
@@ -351,40 +414,80 @@ impl Run {
         // Platforms move first, driven by last tick's switch signals.
         for (i, platform) in self.platforms.iter_mut().enumerate() {
             let def = &self.layout.platforms[i];
-            let active = self.layout.switches.iter().enumerate().any(|(s, sw)| {
-                sw.target == def.id && (self.switch_pressed[s] || self.switch_latched[s])
-            });
-            platform.active = active;
             let length = (def.dx * def.dx + def.dy * def.dy).sqrt().max(1e-6);
             let step = def.speed / length * dt;
-            platform.progress = if active {
-                (platform.progress + step).min(1.0)
-            } else {
-                (platform.progress - step).max(0.0)
-            };
+            match def.kind {
+                PlatformKind::Signal => {
+                    let active = self.layout.switches.iter().enumerate().any(|(s, sw)| {
+                        sw.target == def.id && (self.switch_pressed[s] || self.switch_latched[s])
+                    });
+                    platform.active = active;
+                    platform.progress = if active {
+                        (platform.progress + step).min(1.0)
+                    } else {
+                        (platform.progress - step).max(0.0)
+                    };
+                }
+                PlatformKind::Loop => {
+                    platform.progress =
+                        loop_progress(platform.progress, &mut platform.forward, step);
+                }
+                PlatformKind::Crumble => {
+                    let stood_on = self
+                        .players
+                        .iter()
+                        .any(|p| p.alive && p.body.grounded && p.body.ground_platform == Some(i));
+                    if platform.present {
+                        if stood_on && platform.crumble_in.is_none() {
+                            platform.crumble_in = Some(def.delay);
+                        }
+                        if let Some(left) = platform.crumble_in.as_mut() {
+                            *left -= dt;
+                            if *left <= 0.0 {
+                                platform.present = false;
+                                platform.crumble_in = None;
+                                platform.return_in = def.respawn;
+                            }
+                        }
+                    } else {
+                        platform.return_in -= dt;
+                        if platform.return_in <= 0.0 {
+                            platform.present = true;
+                        }
+                    }
+                    platform.active = platform.crumble_in.is_some();
+                }
+            }
             let x = platform.origin.x + def.dx * platform.progress;
             let y = platform.origin.y + def.dy * platform.progress;
             platform.delta = (x - platform.rect.x, y - platform.rect.y);
             platform.rect.x = x;
             platform.rect.y = y;
         }
-        let platform_rects: Vec<Rect> = self.platforms.iter().map(|p| p.rect).collect();
+        let platform_rects: Vec<Rect> = self
+            .platforms
+            .iter()
+            .map(PlatformState::collision_rect)
+            .collect();
         let platform_deltas: Vec<(f64, f64)> = self.platforms.iter().map(|p| p.delta).collect();
 
+        // One-way tops made by characters: braced backs and scaffolds.
         let backs: Vec<(u32, Rect)> = self
             .players
             .iter()
-            .filter(|p| p.alive && p.body.is_bracing())
-            .map(|p| {
-                (
-                    p.id,
+            .filter(|p| p.alive)
+            .flat_map(|p| {
+                let back = p.body.is_bracing().then(|| {
                     Rect::new(
                         p.body.x - p.stats.width / 2.0,
                         p.body.y - p.stats.height,
                         p.stats.width,
                         0.0,
-                    ),
-                )
+                    )
+                });
+                back.into_iter()
+                    .chain(p.body.scaffold(&p.stats))
+                    .map(move |r| (p.id, r))
             })
             .collect();
 
@@ -398,13 +501,32 @@ impl Run {
             if self.tick.saturating_sub(player.last_move_tick) > MOVE_TIMEOUT_TICKS {
                 player.move_dir = 0;
             }
-            if std::mem::take(&mut player.pending_arm) && player.item.is_some() {
-                player.item_armed = !player.item_armed;
+            for effect in &mut player.effects {
+                effect.remaining -= dt;
+            }
+            player.effects.retain(|e| e.remaining > 0.0);
+            if std::mem::take(&mut player.pending_arm)
+                && let Some(item) = player.item.as_ref().and_then(|id| content.items.get(id))
+            {
+                match item.usage() {
+                    ItemUse::Arm => player.item_armed = !player.item_armed,
+                    ItemUse::Activate => {
+                        player.effects.retain(|e| e.item_id != item.id);
+                        player.effects.push(ActiveEffect {
+                            item_id: item.id.clone(),
+                            remaining: item.duration,
+                        });
+                        player.item = None;
+                        player.item_armed = false;
+                    }
+                    ItemUse::Passive => {}
+                }
             }
             let multiplier = match (&player.item, player.item_armed) {
                 (Some(item), true) => content.items.get(item).map_or(1.0, |i| i.jump_multiplier),
                 _ => 1.0,
             };
+            let (speed_multiplier, fall_speed_cap) = effect_modifiers(content, &player.effects);
             let own_backs: Vec<Rect> = backs
                 .iter()
                 .filter(|(id, _)| *id != player.id)
@@ -415,6 +537,8 @@ impl Run {
                 platforms: &platform_rects,
                 platform_deltas: &platform_deltas,
                 backs: &own_backs,
+                springs: &self.springs,
+                conveyors: &self.conveyors,
                 stage_width: cfg.stage_width,
             };
             let events = physics::step(
@@ -425,6 +549,8 @@ impl Run {
                     jump: std::mem::take(&mut player.pending_jump),
                     ability: std::mem::take(&mut player.pending_ability),
                     jump_multiplier: multiplier,
+                    speed_multiplier,
+                    fall_speed_cap,
                 },
                 &world,
                 cfg,
@@ -433,6 +559,28 @@ impl Run {
             if events.jumped && events.boosted {
                 player.item = None;
                 player.item_armed = false;
+            }
+            // Remember solid footing for the rescue balloon.
+            let half = player.stats.width / 2.0;
+            let body = &player.body;
+            if body.grounded
+                && body.ground_platform.is_none()
+                && self.solids.iter().any(|s| {
+                    (s.top() - body.y).abs() < 1e-6
+                        && body.x - half >= s.left() - 1e-6
+                        && body.x + half <= s.right() + 1e-6
+                })
+                && !self
+                    .layout
+                    .hazards
+                    .iter()
+                    .any(|h| h.rect.expand(0.6).overlaps(&body.hitbox(&player.stats)))
+                && !self
+                    .springs
+                    .iter()
+                    .any(|sp| sp.rect.expand(0.3).overlaps(&body.hitbox(&player.stats)))
+            {
+                player.last_safe = Some((body.x, body.y));
             }
         }
 
@@ -449,15 +597,25 @@ impl Run {
         }
 
         // Coins: each is collected once even if several players touch it.
+        let pickup: Vec<Rect> = self
+            .players
+            .iter()
+            .filter(|p| p.alive)
+            .map(|p| {
+                let range = p
+                    .effects
+                    .iter()
+                    .filter_map(|e| content.items.get(&e.item_id))
+                    .map(|i| i.magnet_range)
+                    .fold(0.0, f64::max);
+                p.body.hitbox(&p.stats).expand(range)
+            })
+            .collect();
         for (i, coin) in self.layout.coins.iter().enumerate() {
             if self.coin_collected[i] {
                 continue;
             }
-            if self
-                .players
-                .iter()
-                .any(|p| p.alive && p.body.hitbox(&p.stats).overlaps(&coin.rect))
-            {
+            if pickup.iter().any(|r| r.overlaps(&coin.rect)) {
                 self.coin_collected[i] = true;
                 self.coins += coin.value;
             }
@@ -479,7 +637,34 @@ impl Run {
         }
 
         let spawns = self.layout.spawns.clone();
+        let tick = self.tick;
         for (i, player) in self.players.iter_mut().enumerate() {
+            if player.alive {
+                let hitbox = player.body.hitbox(&player.stats);
+                let hit = self.layout.hazards.iter().any(|h| {
+                    let r = h.rect;
+                    let inner = Rect::new(
+                        r.x + HAZARD_GRACE,
+                        r.y + HAZARD_GRACE,
+                        (r.w - 2.0 * HAZARD_GRACE).max(0.0),
+                        (r.h - HAZARD_GRACE).max(0.0),
+                    );
+                    hitbox.overlaps(&inner)
+                });
+                let fell = player.body.y - player.stats.height > cfg.fall_line_y;
+                if (hit || fell) && try_rescue(content, player, spawns[i % spawns.len()], tick) {
+                    continue;
+                }
+                if hit {
+                    // Knocked out like a fall: wait, then return to the spawn.
+                    player.alive = false;
+                    player.respawn_timer = cfg.respawn_delay;
+                    player.item_armed = false;
+                    player.body.vx = 0.0;
+                    player.body.vy = 0.0;
+                    continue;
+                }
+            }
             if !player.alive {
                 player.respawn_timer -= dt;
                 if player.respawn_timer <= 0.0 {
@@ -506,6 +691,12 @@ impl Run {
             return TickOutcome::TeamFell;
         }
         TickOutcome::Continue
+    }
+
+    /// Whether a crumble platform is currently broken (tests and tooling).
+    #[allow(dead_code)]
+    pub fn platform_present(&self, index: usize) -> bool {
+        self.platforms[index].present
     }
 
     /// Handles a purchase. The same request ID returns the original result.
@@ -616,8 +807,14 @@ impl Run {
                     ability_cooldown: p.body.ability_cooldown,
                     dash_available: p.body.dash_available,
                     dashing: p.body.dash_time > 0.0,
+                    gliding: p.body.glide_time > 0.0,
+                    scaffold: p.body.scaffold(&p.stats),
                     item: p.item.clone(),
                     item_armed: p.item_armed,
+                    effects: p.effects.clone(),
+                    rescued: p
+                        .rescued_at
+                        .is_some_and(|t| self.tick.saturating_sub(t) < 60),
                     body: p.body,
                 })
                 .collect(),
@@ -630,6 +827,10 @@ impl Run {
                     x: state.rect.x,
                     y: state.rect.y,
                     active: state.active,
+                    progress: state.progress,
+                    forward: state.forward,
+                    present: state.present,
+                    shaking: state.crumble_in.is_some(),
                 })
                 .collect(),
             pressed_switches: self
@@ -678,6 +879,65 @@ impl Run {
         p.body = Body::at(x, y);
         p.body.grounded = true;
     }
+}
+
+/// Advances a ping-pong platform; flips direction at either end.
+fn loop_progress(progress: f64, forward: &mut bool, step: f64) -> f64 {
+    let next = if *forward {
+        progress + step
+    } else {
+        progress - step
+    };
+    if next >= 1.0 {
+        *forward = false;
+        1.0
+    } else if next <= 0.0 {
+        *forward = true;
+        0.0
+    } else {
+        next
+    }
+}
+
+/// Speed multiplier and falling speed cap from active item effects.
+fn effect_modifiers(content: &Content, effects: &[ActiveEffect]) -> (f64, f64) {
+    let mut speed = 1.0;
+    let mut cap = 0.0_f64;
+    for item in effects.iter().filter_map(|e| content.items.get(&e.item_id)) {
+        match item.behavior_id.as_str() {
+            "speed_boost" => speed *= item.speed_multiplier,
+            "slow_fall" => {
+                cap = if cap > 0.0 {
+                    cap.min(item.fall_speed_cap)
+                } else {
+                    item.fall_speed_cap
+                }
+            }
+            _ => {}
+        }
+    }
+    (speed, cap)
+}
+
+/// Uses a carried rescue balloon: the player returns to solid footing at once.
+fn try_rescue(content: &Content, player: &mut PlayerSim, spawn: [f64; 2], tick: u64) -> bool {
+    let carries = player
+        .item
+        .as_ref()
+        .and_then(|id| content.items.get(id))
+        .is_some_and(|i| i.behavior_id == "rescue");
+    if !carries {
+        return false;
+    }
+    let (x, y) = player.last_safe.unwrap_or((spawn[0], spawn[1]));
+    let mut body = Body::at(x, y);
+    body.facing = player.body.facing;
+    body.ability_cooldown = player.body.ability_cooldown;
+    player.body = body;
+    player.item = None;
+    player.item_armed = false;
+    player.rescued_at = Some(tick);
+    true
 }
 
 #[cfg(test)]
@@ -994,5 +1254,152 @@ mod tests {
             max
         );
         assert!(p95 < 1_000_000, "p95 tick time must stay under 1 ms");
+    }
+
+    fn run_on(template: &str, members: &[(u32, String)]) -> (Content, Run) {
+        let c = content();
+        let comp: Vec<String> = members.iter().map(|(_, id)| id.clone()).collect();
+        let mut r = Run::new(&c, 7, members).unwrap();
+        let layout = stage::generate_stage(&c, 7, 0, template, &comp).unwrap();
+        r.load_stage(layout);
+        (c, r)
+    }
+
+    #[test]
+    fn spikes_knock_out_and_rescue_balloon_saves() {
+        let (c, mut r) = run_on("spikes", &members());
+        settle(&c, &mut r);
+        let spike = r.layout.hazards[0].rect;
+        r.place(1, spike.x + spike.w / 2.0, spike.bottom());
+        assert_eq!(r.tick(&c), TickOutcome::Continue);
+        assert!(!r.players[0].alive, "spikes knock the player out");
+
+        // With a balloon, player 2 returns to the last safe footing at once.
+        r.players[1].item = Some("item.rescue_balloon".into());
+        let safe = (r.players[1].body.x, r.players[1].body.y);
+        r.players[1].last_safe = Some(safe);
+        r.place(2, 5.0, 30.0);
+        r.players[1].body.grounded = false;
+        assert_eq!(r.tick(&c), TickOutcome::Continue);
+        let p = &r.players[1];
+        assert!(p.alive);
+        assert_eq!(p.item, None);
+        assert!((p.body.x - safe.0).abs() < 1e-9);
+        assert!(r.snapshot(None).players[1].rescued);
+    }
+
+    #[test]
+    fn activated_items_start_timed_effects() {
+        let (c, mut r) = run();
+        settle(&c, &mut r);
+        let stage = r.stage_id.clone();
+        r.players[0].item = Some("item.speed_shoes".into());
+        assert!(r.input_action(1, &stage, 100, Action::ArmItem));
+        r.tick(&c);
+        assert_eq!(r.players[0].item, None);
+        assert_eq!(r.players[0].effects.len(), 1);
+        let duration = c.items.get("item.speed_shoes").unwrap().duration;
+        for _ in 0..(duration * 60.0) as usize + 2 {
+            r.tick(&c);
+        }
+        assert!(r.players[0].effects.is_empty(), "effect expires");
+
+        // Passive items stay in the slot when Q is pressed.
+        r.players[0].item = Some("item.rescue_balloon".into());
+        assert!(r.input_action(1, &stage, 101, Action::ArmItem));
+        r.tick(&c);
+        assert_eq!(r.players[0].item.as_deref(), Some("item.rescue_balloon"));
+        assert!(!r.players[0].item_armed);
+    }
+
+    #[test]
+    fn coin_magnet_widens_pickup() {
+        let (c, mut r) = run();
+        settle(&c, &mut r);
+        let coin = r.layout.coins[0].clone();
+        r.place(1, coin.rect.x - 2.0, coin.rect.bottom() + 0.5);
+        r.place(2, 1.0, r.layout.spawns[1][1]);
+        r.tick(&c);
+        assert_eq!(r.coins, 0);
+        r.players[0].effects.push(ActiveEffect {
+            item_id: "item.coin_magnet".into(),
+            remaining: 5.0,
+        });
+        r.place(1, coin.rect.x - 2.0, coin.rect.bottom() + 0.5);
+        r.tick(&c);
+        assert_eq!(r.coins, coin.value);
+    }
+
+    #[test]
+    fn crumble_platform_breaks_then_returns() {
+        let (c, mut r) = run_on("crumble", &members());
+        settle(&c, &mut r);
+        let p = r.layout.platforms[0].clone();
+        r.place(2, p.rect.x + p.rect.w / 2.0, p.rect.top() - 0.5);
+        r.players[1].body.grounded = false;
+        let mut broke_at = None;
+        for t in 0..120 {
+            r.tick(&c);
+            if !r.platform_present(0) {
+                broke_at = Some(t);
+                break;
+            }
+        }
+        let broke_at = broke_at.expect("platform gives way");
+        assert!(broke_at >= 30, "waits before breaking ({broke_at})");
+        for _ in 0..(p.respawn * 60.0) as usize + 2 {
+            r.tick(&c);
+        }
+        assert!(r.platform_present(0), "platform comes back");
+    }
+
+    #[test]
+    fn loop_lift_moves_without_switch() {
+        let (c, mut r) = run_on("ferry", &members());
+        let start = r.snapshot(None).platforms[0].x;
+        for _ in 0..60 {
+            r.tick(&c);
+        }
+        let snap = r.snapshot(None);
+        assert!(snap.platforms[0].x > start + 1.0);
+        assert!(snap.platforms[0].forward);
+    }
+
+    #[test]
+    fn any_two_characters_can_start_a_run() {
+        let c = content();
+        let ids: Vec<String> = c.characters.iter().map(|(id, _)| id.clone()).collect();
+        for a in &ids {
+            for b in ids.iter().filter(|b| *b != a) {
+                let members = vec![(1, a.clone()), (2, b.clone())];
+                let mut r = Run::new(&c, 3, &members).expect("run starts");
+                for _ in 0..30 {
+                    r.tick(&c);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scaffold_holds_a_teammate() {
+        let members = vec![
+            (1, "character.builder".into()),
+            (2, "character.light".into()),
+        ];
+        let (c, mut r) = run_on("steps", &members);
+        settle(&c, &mut r);
+        let stage = r.stage_id.clone();
+        r.place(1, 3.0, 10.0);
+        r.players[0].body.grounded = false;
+        assert!(r.input_action(1, &stage, 50, Action::Ability));
+        r.tick(&c);
+        let top = r.players[0].body.scaffold(&r.players[0].stats).unwrap();
+        r.place(2, top.x + top.w / 2.0, top.y - 0.4);
+        r.players[1].body.grounded = false;
+        for _ in 0..20 {
+            r.tick(&c);
+        }
+        assert!(r.players[1].body.grounded);
+        assert!((r.players[1].body.y - top.y).abs() < 1e-9);
     }
 }

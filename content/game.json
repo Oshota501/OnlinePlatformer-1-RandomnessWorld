@@ -13,5 +13,12 @@
   "transitionTime": 1.5,
   "shopRange": 0.75,
   "maxGenerationAttempts": 8,
-  "requiredComposition": ["character.heavy", "character.light"]
+  "teamSize": 2,
+  "themes": [
+    "meadow",
+    "cave",
+    "snow",
+    "sunset",
+    "factory"
+  ]
 }

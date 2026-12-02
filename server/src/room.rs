@@ -186,7 +186,7 @@ pub fn spawn_room(code: String, content: Arc<Content>, metrics: Arc<Metrics>) ->
 
 impl Room {
     fn max_players(&self) -> usize {
-        self.content.game.required_composition.len()
+        self.content.game.team_size
     }
 
     async fn run_loop(mut self, mut rx: mpsc::UnboundedReceiver<RoomCommand>) {
@@ -489,19 +489,16 @@ impl Room {
         if self.members.iter().any(|m| m.character_id.is_none()) {
             blockers.push("CHARACTER_NOT_SELECTED");
         }
-        let mut chosen: Vec<String> = self
+        let chosen: Vec<String> = self
             .members
             .iter()
             .filter_map(|m| m.character_id.clone())
             .collect();
-        chosen.sort();
-        let mut required = self.content.game.required_composition.clone();
-        required.sort();
         if self.members.len() == self.max_players()
-            && self.members.iter().all(|m| m.character_id.is_some())
-            && chosen != required
+            && chosen.len() == self.members.len()
+            && crate::stage::choose_templates(&self.content, 0, &chosen, 1).is_empty()
         {
-            blockers.push("INVALID_COMPOSITION");
+            blockers.push("NO_STAGES_FOR_TEAM");
         }
         if self.members.iter().any(|m| !m.ready) {
             blockers.push("NOT_READY");

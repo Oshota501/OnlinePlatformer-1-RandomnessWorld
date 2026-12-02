@@ -16,5 +16,34 @@
     "duration": 0.2,
     "cooldown": 0,
     "speed": 15
+  },
+  {
+    "id": "ability.double_jump",
+    "behaviorId": "double_jump",
+    "name": "二段ジャンプ",
+    "description": "空中でもう1回ジャンプする（Space でも可）。着地で回復。",
+    "duration": 0,
+    "cooldown": 0,
+    "speed": 13
+  },
+  {
+    "id": "ability.glide",
+    "behaviorId": "glide",
+    "name": "滑空",
+    "description": "空中で1回、1.4秒間ゆっくり落ちながら前へ滑る。着地で回復。",
+    "duration": 1.4,
+    "cooldown": 0,
+    "speed": 8,
+    "fallSpeed": 2.5
+  },
+  {
+    "id": "ability.scaffold",
+    "behaviorId": "scaffold",
+    "name": "仮設足場",
+    "description": "空中で足元に幅2マスの足場を3秒間組む。仲間も乗れる。再使用まで5秒。",
+    "duration": 3,
+    "cooldown": 5,
+    "speed": 0,
+    "platformWidth": 2
   }
 ]

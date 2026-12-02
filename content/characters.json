@@ -10,7 +10,8 @@
     "speed": 4.5,
     "jumpVelocity": 15,
     "abilityId": "ability.brace",
-    "materialId": "character.heavy"
+    "materialId": "character.heavy",
+    "color": "#8e9fb8"
   },
   {
     "id": "character.light",
@@ -23,6 +24,49 @@
     "speed": 7,
     "jumpVelocity": 18,
     "abilityId": "ability.air_dash",
-    "materialId": "character.light"
+    "materialId": "character.light",
+    "color": "#f0b37e"
+  },
+  {
+    "id": "character.bouncer",
+    "name": "跳ねタイプ",
+    "description": "バネ足で空中からもう一度跳べる。高い段差が得意。",
+    "width": 0.8,
+    "height": 1.2,
+    "drawWidth": 1.1,
+    "drawHeight": 1.5,
+    "speed": 5.5,
+    "jumpVelocity": 14,
+    "abilityId": "ability.double_jump",
+    "materialId": "character.bouncer",
+    "color": "#e9a7c9"
+  },
+  {
+    "id": "character.glider",
+    "name": "滑空タイプ",
+    "description": "マントを広げてゆっくり落ちながら遠くまで滑空する。",
+    "width": 0.8,
+    "height": 1.1,
+    "drawWidth": 1.3,
+    "drawHeight": 1.4,
+    "speed": 6,
+    "jumpVelocity": 14.5,
+    "abilityId": "ability.glide",
+    "materialId": "character.glider",
+    "color": "#9fd1a8"
+  },
+  {
+    "id": "character.builder",
+    "name": "工作タイプ",
+    "description": "空中に仮設の足場を組める。足場は仲間も使える。",
+    "width": 1.0,
+    "height": 1.3,
+    "drawWidth": 1.3,
+    "drawHeight": 1.6,
+    "speed": 5,
+    "jumpVelocity": 14,
+    "abilityId": "ability.scaffold",
+    "materialId": "character.builder",
+    "color": "#d6b26e"
   }
 ]

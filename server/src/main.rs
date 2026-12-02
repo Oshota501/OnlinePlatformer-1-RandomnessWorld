@@ -26,10 +26,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let trust_forwarded_for =
         env::var("TRUST_FORWARDED_FOR").is_ok_and(|v| v != "0") || env::var("RENDER").is_ok();
 
-    let content = content::Content::load_dir(&content_dir).map_err(|error| {
+    let mut content = content::Content::load_dir(&content_dir).map_err(|error| {
         eprintln!("Content error: {error}");
         error
     })?;
+    // Development aid: `STAGE_TEMPLATES=springs,factory` limits runs to those templates.
+    if let Ok(list) = env::var("STAGE_TEMPLATES") {
+        let wanted: Vec<&str> = list
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        content
+            .templates
+            .retain(|t| wanted.contains(&t.id.as_str()));
+        if content.templates.is_empty() {
+            return Err(format!("STAGE_TEMPLATES matched no template: {list}").into());
+        }
+    }
     println!(
         "Loaded content {} ({} templates)",
         content.version,
